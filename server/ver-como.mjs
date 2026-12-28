@@ -1,4 +1,4 @@
-// "Ver como": o dono (ou quem gerencia a equipe) vê o ZapFlow exatamente como outra pessoa vê.
+// "Ver como": o dono (ou quem gerencia a equipe) vê o Faluzap CRM exatamente como outra pessoa vê.
 //
 // - Só leitura: nada é gravado enquanto o modo está ligado (403 VER_COMO_SO_LEITURA).
 // - Vale só para a sessão de quem ligou (guardado no servidor, não num cookie que se copia).

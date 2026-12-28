@@ -1,4 +1,4 @@
-/* ZapFlow OS — Design System inspirado em Tasklify, Clarity, Daily Operation, Maham & Active Days */
+/* Faluzap CRM — Design System inspirado em Tasklify, Clarity, Daily Operation, Maham & Active Days */
 
 :root {
   /* Superfícies nítidas (Light Mode editorial SaaS) */
@@ -7380,7 +7380,7 @@ html[data-theme='dark'] .app-shell.consulta-stage .main-area {
     var(--fundo);
 }
 
-/* ========== Consulta ZapFlow — uma superfície só (sem quadro) ========== */
+/* ========== Consulta Faluzap CRM — uma superfície só (sem quadro) ========== */
 .zf-consult {
   display: grid;
   grid-template-columns: 232px minmax(0, 1fr);
@@ -8970,7 +8970,7 @@ html[data-theme='dark'] .zf-composer {
 }
 
 /* ============================================================================
-   CONEXOES, API E CHAVES, CONTA E TRAVAS (Garimpo -> ZapFlow) (.sys-*)
+   CONEXOES, API E CHAVES, CONTA E TRAVAS (Garimpo -> Faluzap CRM) (.sys-*)
    ============================================================================ */
 .sys-hub {
   display: flex;
@@ -9925,7 +9925,7 @@ html[data-theme='dark'] .zf-composer {
 }
 
 /* ============================================================================
-   ONBOARDING WIZARD (Garimpo /instalar -> ZapFlow) (.onb-*)
+   ONBOARDING WIZARD (Garimpo /instalar -> Faluzap CRM) (.onb-*)
    ============================================================================ */
 .onb-overlay {
   position: fixed;
@@ -10770,7 +10770,7 @@ html[data-theme='dark'] .zf-composer {
 
 
 /* ============================================================================
-   EDITOR DE PROPOSTA A4 (Modelo Guia de secretaria-saude -> ZapFlow) (.guia-*)
+   EDITOR DE PROPOSTA A4 (Modelo Guia de secretaria-saude -> Faluzap CRM) (.guia-*)
    ============================================================================ */
 .guia-studio {
   display: flex;
@@ -18064,7 +18064,7 @@ html[data-theme='dark'] .auth-error {
   }
 }
 
-/* ─── ZapFlow Rede: seletor de unidade e tela de empresas/unidades ─────────── */
+/* ─── Faluzap CRM Rede: seletor de unidade e tela de empresas/unidades ─────────── */
 .rede-switch {
   position: relative;
   width: 100%;

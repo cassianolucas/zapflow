@@ -7,7 +7,7 @@
 //   esperando = aberta e quem falou por último foi o cliente.
 // - Quem não vê as conversas de todos só pega da fila as conversas sem setor,
 //   as de setor sem ninguém fixo e as dos setores em que está.
-// - Online = disponível e com o ZapFlow aberto no último minuto e meio.
+// - Online = disponível e com o Faluzap CRM aberto no último minuto e meio.
 import { db, getSetting, inicioDoDiaLocal, naUnidade, setSetting, uid, unidadeAtualId } from './db.mjs';
 import { aoChegarMensagemDeCliente } from './inbound.mjs';
 import { redeDb, obterUnidade, unidadesPermitidas } from './rede.mjs';

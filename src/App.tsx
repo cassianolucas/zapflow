@@ -78,9 +78,8 @@ import {
 import type { AgentSkillItem, BootstrapData, ChatMessage, Contact, OrderItem } from './types';
 import { VoiceMessagePlayer } from './components/VoiceMessagePlayer';
 import { ZapFlowLogo } from './components/ZapFlowLogo';
-import { fecharCortina, pedirBoasVindas, telaPronta, trocarDeAmbiente, useEntradaDaTela } from './lib/animacoes';
+import { pedirBoasVindas, telaPronta, trocarDeAmbiente, useEntradaDaTela } from './lib/animacoes';
 import { TelaCarregando } from './components/BoasVindas';
-import { marcarNovidadesVistas, novidadesPendentes } from './components/Novidades';
 import { abrirPrimeiraConta, marcarPrimeiraConta, primeiraContaPendente, type FimPrimeiraConta } from './components/PrimeiraConta';
 import { destaqueAtual, mostrarDestaque } from './components/Destaque';
 import { emitZapFlowSync, subscribeZapFlowSync } from './lib/liveSync';
@@ -163,7 +162,6 @@ const TITULO_REDE: Record<RedeSecao, [string, string]> = {
   cargos: ['Cargos', 'O que cada cargo pode ver e fazer. Toda pessoa da equipe tem um.'],
   auditoria: ['Auditoria', 'Tudo que a equipe fez, em ordem. Nada aqui pode ser alterado nem apagado.'],
 };
-const PedagioModule = lazyNamed(() => import('./components/PedagioModule'), 'PedagioModule');
 const ConnectionsHub = lazyNamed(() => import('./components/ConnectionsHub'), 'ConnectionsHub');
 import {
   AudioWave,
@@ -175,7 +173,7 @@ import {
   WeekPillBars,
 } from './components/BentoWidgets';
 
-type NavTab = 'mesa' | 'equipe' | 'dashboard' | 'gestao' | 'contratos' | 'inbox' | 'kanban' | 'proposals' | 'customers' | 'processos' | 'tracking' | 'cash' | 'workflow' | 'agents' | 'operations' | 'catalog' | 'meetings' | 'connections' | 'pedagio' | 'rede' | 'chat';
+type NavTab = 'mesa' | 'equipe' | 'dashboard' | 'gestao' | 'contratos' | 'inbox' | 'kanban' | 'proposals' | 'customers' | 'processos' | 'tracking' | 'cash' | 'workflow' | 'agents' | 'operations' | 'catalog' | 'meetings' | 'connections' | 'rede' | 'chat';
 type AgentsSubTab = 'consulta' | 'mapa' | 'biblioteca' | 'conectadas' | 'agentes' | 'skills';
 type ConnSubTab = 'wa' | 'voice' | 'ai' | 'mcp';
 type CashSubTab = 'visao' | 'pix' | 'custos' | 'estoque' | 'previa';
@@ -199,7 +197,6 @@ const NAV_TABS: NavTab[] = [
   'catalog',
   'meetings',
   'connections',
-  'pedagio',
   'rede',
   'chat',
 ];
@@ -261,7 +258,6 @@ const SCREEN_META: Record<NavTab, { overline: string; title: string; subtitle: s
   catalog: { overline: 'Ofertas', title: 'Catálogo', subtitle: '' },
   meetings: { overline: 'Compromissos', title: 'Agenda', subtitle: '' },
   connections: { overline: 'Sistema', title: 'Configurações', subtitle: '' },
-  pedagio: { overline: 'Comunidade', title: 'Obrigado', subtitle: '' },
   rede: { overline: 'Equipe', title: 'Equipe', subtitle: '' },
   chat: { overline: 'Equipe', title: 'Chat da equipe', subtitle: '' },
 };
@@ -394,7 +390,7 @@ export default function App() {
   const [vsUrl, setVsUrl] = useState('http://127.0.0.1:3900');
 
   const [pixKey, setPixKey] = useState('');
-  const [pixMerchant, setPixMerchant] = useState('ZAPFLOW');
+  const [pixMerchant, setPixMerchant] = useState('FALUZAP CRM');
   const [pixCity, setPixCity] = useState('SAO PAULO');
 
   // Bloco 2: Funil Operacional, Estoque, Fornecedores & Caixa
@@ -566,7 +562,7 @@ export default function App() {
   const startMicRecording = async () => {
     if (!selectedContactId) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      showToast('O microfone só funciona com HTTPS. Acesse o ZapFlow por um domínio com HTTPS (ou pelo próprio computador em 127.0.0.1).');
+      showToast('O microfone só funciona com HTTPS. Acesse o Faluzap CRM por um domínio com HTTPS (ou pelo próprio computador em 127.0.0.1).');
       return;
     }
     try {
@@ -754,7 +750,6 @@ export default function App() {
     workflow: ['agentes'],
     operations: ['painel'],
     connections: ['configuracoes'],
-    pedagio: ['configuracoes'],
   };
   const podeRede = eu.dono || eu.gerenciaEquipe || eu.verAuditoria || rede.dono;
   // O andar da rede aparece para quem tem mais de uma unidade (ou é o dono) ou cuida do cadastro.
@@ -810,7 +805,7 @@ export default function App() {
     ...(rede.dono && (!multiDono || naTelaDeEmpresas) ? (['empresas'] as RedeSecao[]) : []),
   ];
   const secoesRede = secoesCadastro;
-  const temRail = podeAba('operations') || (podeAba('rede') && secoesRede.length > 0) || podeAba('connections') || podeAba('pedagio') || podeNoCargo(eu, 'consulta') || podeNoCargo(eu, 'agentes');
+  const temRail = podeAba('operations') || (podeAba('rede') && secoesRede.length > 0) || podeAba('connections') || podeNoCargo(eu, 'consulta') || podeNoCargo(eu, 'agentes');
   const [filaUnidade, setFilaUnidade] = useState<string | undefined>();
   const irNaRede = (s: RedeSecao, unidade?: string) => {
     localStorage.setItem('zf-rede-secao', s);
@@ -988,11 +983,11 @@ export default function App() {
         method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ skills }),
       });
       if (!response.headers.get('content-type')?.includes('application/json')) {
-        throw new Error(`O servidor respondeu fora do formato da API (HTTP ${response.status}). Reinicie o servidor do ZapFlow com npm start e atualize a página.`);
+        throw new Error(`O servidor respondeu fora do formato da API (HTTP ${response.status}). Reinicie o servidor do Faluzap CRM com npm start e atualize a página.`);
       }
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || `Erro HTTP ${response.status}`);
-      if (!result.ok || !Array.isArray(result.skills)) throw new Error('O servidor não confirmou as skills salvas. Reinicie o servidor do ZapFlow e tente novamente.');
+      if (!result.ok || !Array.isArray(result.skills)) throw new Error('O servidor não confirmou as skills salvas. Reinicie o servidor do Faluzap CRM e tente novamente.');
       setData(previous => previous ? { ...previous, agents: previous.agents.map(item => item.id === agentId ? { ...item, skills: result.skills } : item) } : previous);
       showToast(`Skill ${enabled ? 'vinculada a' : 'removida de'} ${agent.name}`);
     } catch (error) {
@@ -1051,7 +1046,7 @@ export default function App() {
     }
     if (json.pixConfig) {
       setPixKey(json.pixConfig.key || '');
-      setPixMerchant(json.pixConfig.merchantName || 'ZAPFLOW');
+      setPixMerchant(json.pixConfig.merchantName || 'FALUZAP CRM');
       setPixCity(json.pixConfig.city || 'SAO PAULO');
     }
     if (!selectedContactId && json.contacts.length > 0) {
@@ -1113,7 +1108,6 @@ export default function App() {
         const verPrimeiraConta = new URLSearchParams(window.location.search).get('preview') === 'primeira-conta';
         if (st.authenticated && st.user) {
           if (verPrimeiraConta || primeiraContaPendente(st.user.id)) abrirPrimeiraConta(st.user.id, st.user.name || '', verPrimeiraConta);
-          else if (novidadesPendentes(st.user.id)) fecharCortina(String(st.user.id));
         }
         setAuthUser(st.authenticated ? st.user : null);
       } catch {
@@ -1549,12 +1543,10 @@ export default function App() {
         onAuthenticated={(u, opts) => {
           setAuthInitialized(true);
           pedirBoasVindas(u.name || '');
-          if (!opts?.firstSetup && !primeiraContaPendente(u.id) && novidadesPendentes(u.id)) fecharCortina(String(u.id));
           setAuthUser(u);
           // Primeira instalação: a conta nova não vê "o que mudou", ela ganha os primeiros passos
           // (uma empresa ou várias). WhatsApp, IA e Pix ficam para quando ela quiser.
           if (opts?.firstSetup) {
-            marcarNovidadesVistas(u.id);
             marcarPrimeiraConta(u.id);
             abrirPrimeiraConta(u.id, u.name || '');
           } else if (primeiraContaPendente(u.id)) {
@@ -1674,14 +1666,14 @@ export default function App() {
             <div className="brand-left">
               <ZapFlowLogo
                 size={42}
-                title={sidebarMini ? 'Expandir menu' : 'ZapFlow OS'}
+                title={sidebarMini ? 'Expandir menu' : 'Faluzap CRM'}
                 onClick={() => sidebarMini && setSidebarMini(false)}
               />
               {!sidebarMini && (
                 <div style={{ minWidth: 0 }}>
                   <div className="brand-sub">{data.companyProfile?.companyName || 'Operação local'}</div>
                   <div className="brand-word">
-                    ZapFlow
+                    Faluzap CRM
                   </div>
                 </div>
               )}
@@ -2043,21 +2035,6 @@ export default function App() {
                 <Wrench size={16} strokeWidth={1.75} />
               </span>
               {!sidebarMini && <span className="sb-rail-label">Configurações</span>}
-            </button>
-
-            <button
-              hidden={!podeAba('pedagio')}
-              className={`sb-rail-item ${tab === 'pedagio' ? 'active' : ''}`}
-              type="button"
-              title="Obrigado"
-              onClick={() => {
-                setTab('pedagio');
-              }}
-            >
-              <span className="sb-rail-ico">
-                <Heart size={18} />
-              </span>
-              {!sidebarMini && <span className="sb-rail-label">Obrigado</span>}
             </button>
           </div>
 
@@ -4066,8 +4043,6 @@ export default function App() {
             </div>
           </div>
         )}
-
-        {tab === 'pedagio' && <PedagioModule />}
 
         {showAutoReply && <AutoReplyPanel onClose={() => setShowAutoReply(false)} onToast={showToast} />}
 

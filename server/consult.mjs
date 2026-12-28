@@ -98,13 +98,6 @@ const INTENT_ROUTE_ID = {
 };
 
 const KNOWN_BRANDS = {
-  korely: {
-    name: 'Korely',
-    blurb:
-      'Produto do Matheus: kit de sistemas (Barbearia, Pet shop e Estética) — pagamento único R$ 97.',
-    site: 'deidegraca.com.br',
-    tags: ['SaaS', 'nicho local', 'pagamento único'],
-  },
   notholy: {
     name: 'NotHoly',
     blurb:
@@ -350,7 +343,7 @@ async function runWhoIs(subjectRaw) {
         known.tags?.length ? `Tags: ${known.tags.join(' · ')}` : null
       )
     );
-    sources.push({ name: 'Base local ZapFlow', note: 'marca conhecida' });
+    sources.push({ name: 'Base local Faluzap CRM', note: 'marca conhecida' });
   }
 
   let products = [];
@@ -1740,7 +1733,6 @@ const WELL_KNOWN_SITES = {
   x: 'x.com',
   tiktok: 'tiktok.com',
   notholy: 'notholy.com',
-  korely: 'deidegraca.com.br',
 };
 
 function parseSiteQuestion(raw) {
@@ -1908,7 +1900,7 @@ export async function consultQuery(question, context = null) {
         matches: enrichMatchesWithContext(context.matches),
         actions: context.actions || [],
         data: { ...(context.data || {}), client: ctx },
-        sources: [{ name: 'CRM ZapFlow', note: 'sqlite' }],
+        sources: [{ name: 'CRM Faluzap CRM', note: 'sqlite' }],
         question: q,
         corrected: Boolean(corrected),
       });
@@ -2157,7 +2149,7 @@ export async function consultQuery(question, context = null) {
           'Tenta nome do lead, “leads sem resposta”, “visão geral do funil” ou “diagnóstico do CRM”.'
         ),
         intent: 'crm_miss',
-        sources: [{ name: 'CRM ZapFlow', note: 'sem match' }],
+        sources: [{ name: 'CRM Faluzap CRM', note: 'sem match' }],
         question: q,
         corrected: Boolean(corrected),
       });

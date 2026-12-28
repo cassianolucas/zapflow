@@ -1,4 +1,4 @@
-// ZapFlow Rede: o banco central (rede.sqlite) e a escolha da unidade de cada requisição.
+// Faluzap CRM Rede: o banco central (rede.sqlite) e a escolha da unidade de cada requisição.
 //
 // O rede.sqlite guarda só o que é da conta inteira: empresas, unidades, pessoas,
 // sessões e quem acessa o quê. Os dados de negócio (clientes, pedidos, conversas,
@@ -103,7 +103,7 @@ function abrirBancoDaUnidade(unidadeId) {
   return conn;
 }
 
-// ─── Migração: o ZapFlow de sempre vira "Empresa 1 / Unidade principal" ────
+// ─── Migração: o Faluzap CRM de sempre vira "Empresa 1 / Unidade principal" ────
 function agora() {
   return new Date().toISOString();
 }

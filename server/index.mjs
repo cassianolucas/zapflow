@@ -216,7 +216,7 @@ registerTrackingRoutes(app, {
   getConnectedNumber: () => String(getWhatsAppStatus()?.connectedUser?.id || '').split(/[:@]/)[0],
 });
 
-// --- Conexões, API e chaves, Conta/Sistema, Travas e Onboarding (Garimpo -> ZapFlow) ---
+// --- Conexões, API e chaves, Conta/Sistema, Travas e Onboarding (Garimpo -> Faluzap CRM) ---
 registerSystemRoutes(app, {
   getWhatsAppStatus,
   getVoiceConfig,
@@ -426,7 +426,7 @@ app.get('/api/bootstrap', async (req, res) => {
     headers: mascararCabecalhos(headers_json),
   }));
   const aiCfg = getSetting('ai_config', {});
-  const pixCfg = getSetting('pix_config', { key: '', merchantName: 'ZAPFLOW', city: 'SAO PAULO' });
+  const pixCfg = getSetting('pix_config', { key: '', merchantName: 'FALUZAP CRM', city: 'SAO PAULO' });
   const voiceStatus = await getVoiceStudioStatus();
   const whatsappStatus = getWhatsAppStatus();
   const googleCalendar = getGoogleCalendarStatus(origin);
@@ -518,7 +518,7 @@ app.post('/api/settings/voice', (req, res) => {
 app.post('/api/settings/pix', (req, res) => {
   const next = {
     key: String(req.body?.key || '').trim(),
-    merchantName: String(req.body?.merchantName || 'ZAPFLOW').trim(),
+    merchantName: String(req.body?.merchantName || 'FALUZAP CRM').trim(),
     city: String(req.body?.city || 'SAO PAULO').trim(),
   };
   setSetting('pix_config', next);
@@ -617,7 +617,7 @@ app.post('/api/settings/ai', (req, res) => {
 
 app.post('/api/settings/ai/test', async (_req, res) => {
   const r = await callBYOK({
-    system: 'Responda apenas: OK ZapFlow conectado!',
+    system: 'Responda apenas: OK Faluzap CRM conectado!',
     messages: [{ role: 'user', content: 'Teste de conexão' }],
     maxTokens: 30,
     telemetry: { module: 'settings', feature: 'connection_test' },
@@ -1253,7 +1253,7 @@ app.post('/api/contacts/:id/send-audio', async (req, res) => {
 app.post('/api/contacts/:id/pix', async (req, res) => {
   const contact = db.prepare('SELECT * FROM contacts WHERE id = ?').get(req.params.id);
   if (!contact) return res.status(404).json({ error: 'Contato não encontrado' });
-  const pixCfg = getSetting('pix_config', { key: '', merchantName: 'ZAPFLOW', city: 'SAO PAULO' });
+  const pixCfg = getSetting('pix_config', { key: '', merchantName: 'FALUZAP CRM', city: 'SAO PAULO' });
   const key = String(req.body?.key || pixCfg.key || '').trim();
   const amount = Number(req.body?.amount ?? contact.deal_value ?? 0);
   const description = String(req.body?.description || `Cobrança ${contact.name}`).trim();
@@ -1945,10 +1945,10 @@ app.post('/api/packs/nutri', (req, res) => res.json(runNutriAssessment(req.body 
 // Unknown API routes must never fall through to the SPA's HTML document.
 // O roteador diferencia maiúscula: /API/... também tem de dar 404 em JSON, não a página.
 const ehApi = (req) => /^\/api(\/|$)/i.test(req.path);
-app.use((req, res, next) => (ehApi(req) ? res.status(404).json({ error: 'Rota de API não encontrada. Reinicie o servidor do ZapFlow e atualize a página.' }) : next()));
+app.use((req, res, next) => (ehApi(req) ? res.status(404).json({ error: 'Rota de API não encontrada. Reinicie o servidor do Faluzap CRM e atualize a página.' }) : next()));
 app.use((error, req, res, next) => {
   if (!ehApi(req)) return next(error);
-  console.error('[ZapFlow API]', error.message);
+  console.error('[Faluzap CRM API]', error.message);
   res.status(error.status || 500).json({ error: error.status === 400 ? 'Dados inválidos na solicitação.' : 'Não foi possível salvar. Consulte o terminal do servidor.' });
 });
 if (fs.existsSync(DIST_DIR)) {
@@ -1961,7 +1961,7 @@ if (fs.existsSync(DIST_DIR)) {
 // pilha do Express com o caminho da instalação, mesmo sem NODE_ENV=production.
 app.use((error, _req, res, _next) => {
   const status = Number(error?.status || error?.statusCode) || 500;
-  if (status >= 500) console.error('[ZapFlow]', error?.message || error);
+  if (status >= 500) console.error('[Faluzap CRM]', error?.message || error);
   if (res.headersSent) return res.end();
   res.status(status >= 400 && status < 600 ? status : 500).type('text/plain').send(status < 500 ? 'Requisição inválida.' : 'Erro no servidor.');
 });
@@ -1969,8 +1969,8 @@ app.use((error, _req, res, _next) => {
 const HOST = process.env.HOST || '0.0.0.0';
 fecharBoot();
 app.listen(PORT, HOST, () => {
-  console.log(`[ZapFlow OS] rodando em http://127.0.0.1:${PORT} (bind ${HOST})`);
-  console.log(`[ZapFlow OS] MCP server em http://127.0.0.1:${PORT}/mcp`);
+  console.log(`[Faluzap CRM] rodando em http://127.0.0.1:${PORT} (bind ${HOST})`);
+  console.log(`[Faluzap CRM] MCP server em http://127.0.0.1:${PORT}/mcp`);
   // Depois de reiniciar (deploy, queda de energia), o WhatsApp por QR volta sozinho.
   // O número por QR é da unidade principal: a reconexão roda dentro dela.
   // Cada número por QR de cada unidade volta no próprio processo.

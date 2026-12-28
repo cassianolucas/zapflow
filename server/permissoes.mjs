@@ -1,4 +1,4 @@
-// Cargos e permissões do ZapFlow Rede.
+// Cargos e permissões do Faluzap CRM Rede.
 //
 // Um cargo diz o que a pessoa pode fazer em cada módulo (ver, criar, editar,
 // apagar), quais cards do painel ela vê e quais ações sensíveis pode fazer. A
@@ -193,7 +193,7 @@ if (!redeDb.prepare('SELECT COUNT(*) c FROM rede_cargos').get().c) {
   }
 }
 
-// Cargos 2.0: os modelos que vieram com o ZapFlow ganham alcance, nível e valores (uma vez só).
+// Cargos 2.0: os modelos que vieram com o Faluzap CRM ganham alcance, nível e valores (uma vez só).
 redeDb.exec('CREATE TABLE IF NOT EXISTS rede_migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL)');
 if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_alcance_v2'").get()) {
   for (const c of redeDb.prepare('SELECT id, nome, permissoes_json FROM rede_cargos WHERE criado_por IS NULL').all()) {
@@ -212,7 +212,7 @@ if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_alcance_v
 
 // A fila (conversas e leads sem dono) virou permissão própria. Antes, todo cargo com Conversas
 // ou Clientes via a fila. Os cargos que já existiam continuam vendo, menos o modelo "Vendedor"
-// que veio com o ZapFlow: vendedor cuida da carteira dele, a fila é de quem atende. Roda uma vez.
+// que veio com o Faluzap CRM: vendedor cuida da carteira dele, a fila é de quem atende. Roda uma vez.
 if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_atender_fila_v1'").get()) {
   for (const c of redeDb.prepare('SELECT id, nome, criado_por, permissoes_json FROM rede_cargos').all()) {
     if (c.nome === 'Vendedor' && !c.criado_por) continue;
@@ -228,7 +228,7 @@ if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_atender_f
 }
 
 // A Sala ao vivo (mapa e planta) virou permissão própria. Antes, todo cargo com Painel abria.
-// Fica com quem gerencia a equipe (o Gestor que veio com o ZapFlow incluso). Roda uma vez.
+// Fica com quem gerencia a equipe (o Gestor que veio com o Faluzap CRM incluso). Roda uma vez.
 if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_sala_ao_vivo_v1'").get()) {
   for (const c of redeDb.prepare('SELECT id, permissoes_json FROM rede_cargos').all()) {
     let p = {};
@@ -271,7 +271,7 @@ if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_gerenciar
 }
 
 // V2: o módulo Contratos nasceu depois dos cargos prontos. Os modelos que vieram com o
-// ZapFlow ganham o acesso equivalente ao que já tinham. Roda uma vez só (marcada numa
+// Faluzap CRM ganham o acesso equivalente ao que já tinham. Roda uma vez só (marcada numa
 // tabela própria: editar o cargo depois não faz a migração voltar).
 redeDb.exec('CREATE TABLE IF NOT EXISTS rede_migracoes (nome TEXT PRIMARY KEY, feita_em TEXT NOT NULL)');
 if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_contratos_v2'").get()) {
@@ -285,7 +285,7 @@ if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_contratos
   redeDb.prepare("INSERT INTO rede_migracoes (nome, feita_em) VALUES ('cargos_contratos_v2', ?)").run(new Date().toISOString());
 }
 
-// V2 Fase 1: módulo Processos e a ação "mudar prazo prometido" nos cargos que vieram com o ZapFlow.
+// V2 Fase 1: módulo Processos e a ação "mudar prazo prometido" nos cargos que vieram com o Faluzap CRM.
 if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_processos_v2'").get()) {
   const dar = { 'Gestor de unidade': [...ACOES], Atendente: ['ver', 'editar'], Vendedor: ['ver', 'criar', 'editar'], Financeiro: ['ver'] };
   for (const c of redeDb.prepare('SELECT id, nome, permissoes_json FROM rede_cargos WHERE criado_por IS NULL').all()) {
@@ -298,7 +298,7 @@ if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_processos
   redeDb.prepare("INSERT INTO rede_migracoes (nome, feita_em) VALUES ('cargos_processos_v2', ?)").run(new Date().toISOString());
 }
 
-// V2 Fase 2: avisos gerais e transferência de clientes para o Gestor de unidade que veio com o ZapFlow.
+// V2 Fase 2: avisos gerais e transferência de clientes para o Gestor de unidade que veio com o Faluzap CRM.
 if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_avisos_v2'").get()) {
   for (const c of redeDb.prepare("SELECT id, permissoes_json FROM rede_cargos WHERE criado_por IS NULL AND nome = 'Gestor de unidade'").all()) {
     const p = JSON.parse(c.permissoes_json || '{}');
@@ -308,7 +308,7 @@ if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'cargos_avisos_v2
   redeDb.prepare("INSERT INTO rede_migracoes (nome, feita_em) VALUES ('cargos_avisos_v2', ?)").run(new Date().toISOString());
 }
 
-// Segurança do chat: falar com outras unidades virou permissão. O Gestor que veio com o ZapFlow ganha.
+// Segurança do chat: falar com outras unidades virou permissão. O Gestor que veio com o Faluzap CRM ganha.
 if (!redeDb.prepare("SELECT 1 FROM rede_migracoes WHERE nome = 'chat_entre_unidades_v2'").get()) {
   for (const c of redeDb.prepare("SELECT id, permissoes_json FROM rede_cargos WHERE criado_por IS NULL AND nome = 'Gestor de unidade'").all()) {
     const p = JSON.parse(c.permissoes_json || '{}');

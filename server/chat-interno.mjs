@@ -1,5 +1,5 @@
 /**
- * Chat interno da rede: a equipe conversando dentro do ZapFlow, sem WhatsApp.
+ * Chat interno da rede: a equipe conversando dentro do Faluzap CRM, sem WhatsApp.
  *
  * Salas (o id diz quem participa, ninguém é cadastrado na mão):
  *   rede          Recados da rede: todo mundo lê, só o dono escreve.

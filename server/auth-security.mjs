@@ -309,7 +309,7 @@ export function securityHeadersMiddleware(req, res, next) {
       "font-src 'self' data: https://fonts.gstatic.com",
       // Sem 'unsafe-inline': um onerror= ou <script> que escapar de algum filtro não roda.
       "script-src 'self'",
-      // Só o próprio ZapFlow e os mapas (tiles e fontes do mapa ao vivo): nada mais sai da página.
+      // Só o próprio Faluzap CRM e os mapas (tiles e fontes do mapa ao vivo): nada mais sai da página.
       "connect-src 'self' https://tiles.openfreemap.org",
       "media-src 'self' blob: data:",
     ].join('; ')

@@ -20,7 +20,7 @@ export const DB_PATH = BANCO_EM_MEMORIA ? ':memory:' : path.join(DATA_DIR, 'crm.
 // não tem como vazar dado: os dados das outras unidades nem estão no arquivo.
 //
 // A unidade principal é o banco de sempre (data/crm.sqlite). Quem já usava o
-// ZapFlow continua nela sem perceber nada.
+// Faluzap CRM continua nela sem perceber nada.
 
 const principal = new DatabaseSync(DB_PATH);
 const contextoUnidade = new AsyncLocalStorage();

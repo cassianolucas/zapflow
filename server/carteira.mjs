@@ -80,7 +80,7 @@ const parse = (t, p) => {
     return p;
   }
 };
-const SISTEMA = { autorNome: 'ZapFlow', origem: 'sistema' };
+const SISTEMA = { autorNome: 'Faluzap CRM', origem: 'sistema' };
 
 // ── vendedores ───────────────────────────────────────────────────────────
 /** Quem pode ser dono de cliente nesta unidade: quem vê clientes. */

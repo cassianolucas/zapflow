@@ -1,4 +1,4 @@
-// Auditoria do ZapFlow Rede: quem fez o quê, quando, de onde e em qual unidade.
+// Auditoria do Faluzap CRM Rede: quem fez o quê, quando, de onde e em qual unidade.
 //
 // - Só de inclusão: gatilhos no banco recusam UPDATE e DELETE.
 // - Encadeada: cada registro guarda o hash do anterior. Se alguém mexer no

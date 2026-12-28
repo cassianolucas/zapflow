@@ -1,7 +1,7 @@
 // Ajustes da V2: toda decisão "depende" vira um ajuste com padrão (P13).
 //
 // Três camadas, de baixo para cima:
-//   1. padrão do ZapFlow (aqui, em AJUSTES);
+//   1. padrão do Faluzap CRM (aqui, em AJUSTES);
 //   2. empresa: o gestor da empresa define o padrão dela e pode TRAVAR (P14);
 //   3. unidade: o gestor da unidade ajusta o que não estiver travado.
 // Quem lê só chama lerAjuste(chave): a unidade vem do contexto da requisição.
@@ -211,7 +211,7 @@ export function podeDefinirEmpresa(user, empresaId) {
   const unidades = redeDb.prepare("SELECT id FROM rede_unidades WHERE empresa_id = ? AND status = 'ativa'").all(empresaId).map((r) => r.id);
   return unidades.some((u) => pode(permissoesNaUnidade(user.id, u), 'configuracoes', 'editar'));
 }
-/** A visão da Central: cada ajuste com o padrão do ZapFlow, o da empresa, a trava e quais unidades mudaram. */
+/** A visão da Central: cada ajuste com o padrão do Faluzap CRM, o da empresa, a trava e quais unidades mudaram. */
 export function listarDaEmpresa(empresaId) {
   const empresa = camadaDaEmpresa(empresaId);
   const unidades = redeDb.prepare("SELECT id, nome FROM rede_unidades WHERE empresa_id = ? AND status = 'ativa' ORDER BY principal DESC, nome").all(empresaId);

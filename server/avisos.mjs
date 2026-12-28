@@ -119,7 +119,7 @@ export async function avisarPorWhatsApp({ id, titulo, texto, responsavelId, unid
       registrar('limite', `passou de ${limite} por hora`);
       continue;
     }
-    const r = await enviar(p.telefone, `*ZapFlow · ${titulo}*\n${texto}`).catch((e) => ({ sent: false, reason: e.message }));
+    const r = await enviar(p.telefone, `*Faluzap CRM · ${titulo}*\n${texto}`).catch((e) => ({ sent: false, reason: e.message }));
     registrar(r?.sent ? 'enviado' : 'falhou', r?.sent ? '' : r?.reason || 'não enviou');
     if (r?.sent) n += 1;
   }
@@ -277,7 +277,7 @@ export function registerAvisosRoutes(app) {
     if (req.authType !== 'session' || !req.authUser?.id) return res.status(403).json({ error: 'Só para quem está logado.' });
     const p = minhaPreferencia(req.authUser.id);
     if (!p.telefone) return res.status(400).json({ error: 'Cadastre o telefone primeiro.' });
-    const r = await enviar(p.telefone, '*ZapFlow*\nTeste: os avisos vão chegar aqui.').catch((e) => ({ sent: false, reason: e.message }));
+    const r = await enviar(p.telefone, '*Faluzap CRM*\nTeste: os avisos vão chegar aqui.').catch((e) => ({ sent: false, reason: e.message }));
     res.status(r?.sent ? 200 : 502).json(r?.sent ? { ok: true } : { error: `Não enviou: ${r?.reason || 'o WhatsApp da unidade está conectado?'}` });
   });
   app.post('/api/avisos/lidos', (req, res) => {
