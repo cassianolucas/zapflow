@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as EventoPonteiro, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight, Building2, Check, MessageCircle, MousePointerClick, Network, Sparkles, Store, Wallet } from 'lucide-react';
 import { Mascote, type PoseMascote } from './Mascote';
+import { LogoFaluzap } from './MarcaFaluzap';
 import { abrirCortina, fecharCortina, useBoasVindas } from '../lib/animacoes';
 
 /**
@@ -139,8 +140,7 @@ export function PrimeiraConta() {
         <div className="nv-tudo" tabIndex={-1} ref={(el) => el?.focus({ preventScroll: true })}>
           <header className="nv-topo">
             <span className="nv-marca">
-              <Mascote pose="normal" tamanho={26} seguirMouse={false} />
-              <b>Faluzap CRM</b>
+              <LogoFaluzap altura={26} />
               <span>Primeiros passos</span>
             </span>
             <button type="button" className="nv-pular" onClick={pular}>

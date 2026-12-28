@@ -1986,3 +1986,9 @@ html[data-theme='dark'] .dq-acao { background: #f4f4f5; color: #12141c; }
 .mapa-cartao-ficha { display: inline-flex; align-items: center; justify-content: center; gap: 7px; margin-top: 10px; height: 36px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--tinta-1); color: var(--fundo); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: transform 0.15s var(--mov-curva), opacity 0.15s; }
 .mapa-cartao-ficha:hover { opacity: 0.9; }
 .mapa-cartao-ficha:active { transform: scale(0.98); }
+
+/* ══ Marca Faluzap ══ */
+.fz-arte { display: inline-block; flex-shrink: 0; line-height: 0; }
+.fz-arte img { height: 100%; width: auto; max-width: 100%; object-fit: contain; }
+.fz-arte .fz-escuro, html[data-theme='dark'] .fz-arte .fz-claro { display: none; }
+html[data-theme='dark'] .fz-arte .fz-escuro { display: inline; }

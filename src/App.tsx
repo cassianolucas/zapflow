@@ -78,6 +78,7 @@ import {
 import type { AgentSkillItem, BootstrapData, ChatMessage, Contact, OrderItem } from './types';
 import { VoiceMessagePlayer } from './components/VoiceMessagePlayer';
 import { ZapFlowLogo } from './components/ZapFlowLogo';
+import { LogoFaluzap } from './components/MarcaFaluzap';
 import { pedirBoasVindas, telaPronta, trocarDeAmbiente, useEntradaDaTela } from './lib/animacoes';
 import { TelaCarregando } from './components/BoasVindas';
 import { abrirPrimeiraConta, marcarPrimeiraConta, primeiraContaPendente, type FimPrimeiraConta } from './components/PrimeiraConta';
@@ -1664,17 +1665,12 @@ export default function App() {
         <aside className={`sidebar ${sidebarMini ? 'mini' : ''}`} aria-label="Navegação principal">
           <div className="brand-bar">
             <div className="brand-left">
-              <ZapFlowLogo
-                size={42}
-                title={sidebarMini ? 'Expandir menu' : 'Faluzap CRM'}
-                onClick={() => sidebarMini && setSidebarMini(false)}
-              />
-              {!sidebarMini && (
+              {sidebarMini ? (
+                <ZapFlowLogo size={42} title="Expandir menu" onClick={() => setSidebarMini(false)} />
+              ) : (
                 <div style={{ minWidth: 0 }}>
+                  <LogoFaluzap altura={34} />
                   <div className="brand-sub">{data.companyProfile?.companyName || 'Operação local'}</div>
-                  <div className="brand-word">
-                    Faluzap CRM
-                  </div>
                 </div>
               )}
             </div>
