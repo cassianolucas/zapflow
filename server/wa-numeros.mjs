@@ -26,7 +26,7 @@ import { transcribeAudio } from './transcribe.mjs';
 import { contatoPorTelefone } from './telefone.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
+import { DATA_DIR } from './pastas.mjs';
 const EM_MEMORIA = process.env.ZAPFLOW_TEST_MEMORY === '1';
 // Nos testes, sessões e mídia vão para uma pasta temporária: nunca encostam nas de verdade.
 // Nos testes: pasta temporária (ou a que o teste pedir, para conferir os arquivos servidos).
@@ -303,7 +303,7 @@ export function iniciarNumero(unidadeId, numeroId) {
 
 function abrirProcesso(est) {
   const proc = fork(WORKER, [], {
-    env: { ...process.env, WA_AUTH_DIR: pastaDaSessao(est.unidadeId, est.numeroId), WA_MEDIA_DIR: pastaDeMidia(est.unidadeId), WA_NUMERO_ID: est.numeroId },
+    env: { ...process.env, DATABASE_URL: '', WA_AUTH_DIR: pastaDaSessao(est.unidadeId, est.numeroId), WA_MEDIA_DIR: pastaDeMidia(est.unidadeId), WA_NUMERO_ID: est.numeroId },
     serialization: 'advanced',
     stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
   });
@@ -577,7 +577,7 @@ aoAbrirUnidade(() => {
   const store = getSetting('garimpo_connections', {}) || {};
   const salvos = store.providers?.whatsapp || {};
   const unidadeId = unidadeAtualId();
-  const temQr = !EM_MEMORIA && ehUnidadePrincipal() && fs.existsSync(path.join(SESSAO_ANTIGA, 'creds.json'));
+  const temQr = !EM_MEMORIA && unidadeId === ID_UNIDADE_PRINCIPAL && fs.existsSync(path.join(SESSAO_ANTIGA, 'creds.json'));
   const ativo = store.active?.whatsapp || (salvos.meta?.phoneNumberId && salvos.meta?.token ? 'meta' : temQr ? 'baileys' : null);
   if (!ativo) return;
   if (ativo !== 'baileys' && !(OBRIGATORIOS[ativo] || []).every((k) => salvos[ativo]?.[k])) return;

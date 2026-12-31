@@ -148,13 +148,13 @@ export function RedeModule({ onToast, secao, soDaUnidade = false }: Props) {
     recarregarPessoas().catch(() => {});
   }, []);
 
-  async function agir(fn: () => Promise<unknown>, ok: string) {
+  async function agir(fn: () => Promise<unknown>, ok: string | ((r: any) => string)) {
     setOcupado(true);
     setErro('');
     try {
-      await fn();
+      const r = await fn();
       await carregarRede();
-      onToast(ok);
+      onToast(typeof ok === 'string' ? ok : ok(r));
       return true;
     } catch (e) {
       setErro((e as Error).message);
@@ -232,7 +232,11 @@ export function RedeModule({ onToast, secao, soDaUnidade = false }: Props) {
             className="pg-form"
             onSubmit={async (e) => {
               e.preventDefault();
-              const ok = await agir(() => chamarRede('/api/rede/pessoas', 'POST', novaPessoa), 'Pessoa criada. Passe o e-mail e a senha provisória para ela.');
+              const ok = await agir(() => chamarRede('/api/rede/pessoas', 'POST', novaPessoa), (r) =>
+                r?.convidado
+                  ? 'Esse e-mail já tem conta no Faluzap CRM. O convite aparece para a pessoa, que entra com a senha que já usa.'
+                  : 'Pessoa criada. Passe o e-mail e a senha provisória para ela.'
+              );
               if (ok) {
                 setNovaPessoa(null);
                 recarregarPessoas();

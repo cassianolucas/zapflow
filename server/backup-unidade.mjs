@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { USA_POSTGRES } from './banco.mjs';
 import { db, BANCO_EM_MEMORIA, unidadeAtualId } from './db.mjs';
 import { ehDono, obterUnidade, redeDb, manterUnidade } from './rede.mjs';
 import crypto from 'node:crypto';
@@ -23,7 +24,8 @@ import { registrarAuditoria } from './auditoria.mjs';
 
 const FORMATO = 'zapflow-backup-unidade';
 const VERSAO = 1;
-const PASTA = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'data', 'backups');
+import { DATA_DIR } from './pastas.mjs';
+const PASTA = path.join(DATA_DIR, 'backups');
 const MAX_BYTES = 200 * 1024 * 1024;
 // Chave de configuração com cara de segredo, em qualquer nível do valor.
 const SEGREDO = /(api_?key|apikey|token|secret|segredo|senha|password|client_secret|private|credencial|credential|webhook_?secret|access)/i;
@@ -144,6 +146,15 @@ export function aplicarBackup(b, { integracoes = false } = {}) {
   db.exec('PRAGMA foreign_keys = OFF');
   db.exec('BEGIN IMMEDIATE');
   try {
+    if (USA_POSTGRES) {
+      // No PostgreSQL as chaves não desligam. Apagar "processos" depois de já ter trazido as etapas
+      // levaria as etapas junto (ON DELETE CASCADE): apaga tudo antes, e confere as chaves no fim.
+      db.cru('SET CONSTRAINTS ALL DEFERRED');
+      for (const [t, dados] of Object.entries(b.tabelas)) {
+        if (t === 'settings' || FORA_SEMPRE.has(t) || INTEGRACOES.has(t) || !atuais.has(t)) continue;
+        if (Array.isArray(dados?.colunas) && Array.isArray(dados?.linhas)) db.exec(`DELETE FROM "${t}"`);
+      }
+    }
     for (const [t, dados] of Object.entries(b.tabelas)) {
       if (!atuais.has(t) || !Array.isArray(dados?.colunas) || !Array.isArray(dados?.linhas)) continue;
       const existentes = new Set(colunasDe(t));

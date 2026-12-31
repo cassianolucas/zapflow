@@ -1,10 +1,12 @@
 import { comprimirMiddleware } from './comprimir.mjs';
+import './consult-history.mjs'; // cria a tabela dele na subida, com as outras
+import { DATA_DIR } from './pastas.mjs';
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { db, getSetting, localDate, setSetting, uid, fecharBoot, naUnidade, comUnidade, unidadeAtualId, versaoDosContatos } from './db.mjs';
+import { ErroDeTenant, db, getSetting, localDate, setSetting, uid, fecharBoot, naUnidade, comUnidade, unidadeAtualId, versaoDosContatos } from './db.mjs';
 import { escolherUnidadeMiddleware, manterUnidade, conferirAcessoAUnidade, ID_UNIDADE_PRINCIPAL, idsDasUnidadesAtivas, ehDono } from './rede.mjs';
 import { registerRedeRoutes } from './rede-routes.mjs';
 import { registerEquipeRoutes } from './equipe-routes.mjs';
@@ -80,7 +82,7 @@ import {
 } from './whatsapp-dispatcher.mjs';
 import { handleMcpRequest, MCP_TOOLS } from './mcp.mjs';
 import { generatePixCharge } from './pix.mjs';
-import { AUDIO_DIR, getVoiceConfig, getVoiceStudioStatus, synthesizeSpeech } from './voice.mjs';
+import { pastaDeAudio, getVoiceConfig, getVoiceStudioStatus, synthesizeSpeech } from './voice.mjs';
 import { PUBLIC_API_CATALOG, enrichApiCatalog, getPublicApiAuditSummary } from './api-catalog.mjs';
 import { validateCatalogPayload } from './intel/catalog-runtime.mjs';
 import { playbooksForBootstrap, CRM_MODULES } from './niche-playbooks.mjs';
@@ -163,7 +165,7 @@ registerEquipeRoutes(app);
 registerPerfilRoutes(app);
 registerBackupRoutes(app, express);
 
-const MEDIA_DIR = path.resolve(__dirname, '..', 'data', 'media');
+const MEDIA_DIR = path.join(DATA_DIR, 'media');
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
 
 // --- MCP Endpoint (JSON-RPC 2.0 + Bearer token) ---
@@ -196,20 +198,19 @@ const mediaStaticOptions = {
     if (!INLINE_MEDIA.test(filePath)) res.setHeader('Content-Disposition', 'attachment');
   },
 };
-app.use('/api/audio', manterUnidade(express.static(AUDIO_DIR, mediaStaticOptions)));
-// Mídia recebida e enviada: cada unidade lê só a própria pasta.
+// Áudio: cada organização lê só a própria pasta. Mídia recebida e enviada: cada unidade, a dela.
 const estaticosDeMidia = new Map();
-app.use(
-  '/api/media',
+const servirPasta = (pasta) =>
   manterUnidade((req, res, next) => {
-    const dir = pastaDeMidia(unidadeAtualId());
+    const dir = pasta();
     if (!estaticosDeMidia.has(dir)) {
       fs.mkdirSync(dir, { recursive: true });
       estaticosDeMidia.set(dir, express.static(dir, mediaStaticOptions));
     }
     return estaticosDeMidia.get(dir)(req, res, next);
-  })
-);
+  });
+app.use('/api/audio', servirPasta(pastaDeAudio));
+app.use('/api/media', servirPasta(() => pastaDeMidia(unidadeAtualId())));
 
 // --- Rastreamento de origem (UTM / gclid) + Base de clientes ---
 registerTrackingRoutes(app, {
@@ -1304,7 +1305,7 @@ app.post('/api/contacts/:id/send', async (req, res) => {
   const autor = autorDaMensagem(req);
   // Clique duplo / Enter repetido: a mesma mensagem, do mesmo atendente, para o mesmo cliente,
   // em poucos segundos, sai uma vez só (o cliente não recebe repetido no WhatsApp).
-  const chaveRepetida = `${contact.id}|${autor.autorId || 'dono'}|${text}`;
+  const chaveRepetida = `${unidadeAtualId()}|${contact.id}|${autor.autorId || 'dono'}|${text}`;
   const ultimaIgual = ENVIOS_RECENTES.get(chaveRepetida);
   if (ultimaIgual && Date.now() - ultimaIgual < JANELA_ENVIO_REPETIDO_MS) {
     return res.json({ ok: true, repetida: true, sentViaWhatsApp: false });
@@ -1354,7 +1355,7 @@ app.post('/api/contacts/:id/audio-upload', async (req, res) => {
   const ehAudio = buf.length > 12 && (buf.toString('ascii', 0, 4) === 'OggS' || (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) || buf.toString('ascii', 4, 8) === 'ftyp');
   if (!ehAudio) return res.status(400).json({ error: 'O arquivo não é um áudio gravado de verdade.' });
   const file = `${uid('mic')}.${ext}`;
-  const full = path.join(AUDIO_DIR, file);
+  const full = path.join(pastaDeAudio(), file);
   fs.writeFileSync(full, buf);
 
   const audioUrl = `/api/audio/${file}`;
@@ -1947,6 +1948,8 @@ app.post('/api/packs/nutri', (req, res) => res.json(runNutriAssessment(req.body 
 const ehApi = (req) => /^\/api(\/|$)/i.test(req.path);
 app.use((req, res, next) => (ehApi(req) ? res.status(404).json({ error: 'Rota de API não encontrada. Reinicie o servidor do Faluzap CRM e atualize a página.' }) : next()));
 app.use((error, req, res, next) => {
+  // Falta de organização, unidade de outra, limite do plano: a mensagem é nossa e pode ser mostrada.
+  if (error instanceof ErroDeTenant) return res.status(error.status).json({ error: error.message, code: error.code });
   if (!ehApi(req)) return next(error);
   console.error('[Faluzap CRM API]', error.message);
   res.status(error.status || 500).json({ error: error.status === 400 ? 'Dados inválidos na solicitação.' : 'Não foi possível salvar. Consulte o terminal do servidor.' });
@@ -1968,6 +1971,20 @@ app.use((error, _req, res, _next) => {
 
 const HOST = process.env.HOST || '0.0.0.0';
 fecharBoot();
+if (process.env.ZAPFLOW_SO_ESQUEMA === '1') {
+  // Só prepara o banco (deploy, migração): cria o que falta em todas as unidades e sai, sem atender ninguém.
+  let falhas = 0;
+  for (const id of idsDasUnidadesAtivas()) {
+    try {
+      naUnidade(id, () => db.prepare('SELECT 1 FROM settings LIMIT 1').get());
+    } catch (err) {
+      falhas += 1;
+      console.error('[esquema] unidade', id, err?.message || err);
+    }
+  }
+  console.log('[esquema] pronto');
+  process.exit(falhas ? 1 : 0);
+}
 app.listen(PORT, HOST, () => {
   console.log(`[Faluzap CRM] rodando em http://127.0.0.1:${PORT} (bind ${HOST})`);
   console.log(`[Faluzap CRM] MCP server em http://127.0.0.1:${PORT}/mcp`);

@@ -480,7 +480,7 @@ export function agentPerformance({ agent = '', limit = 20 } = {}) {
        FROM messages m
        JOIN contacts c ON c.id = m.contact_id
        WHERE m.agent_name LIKE ? COLLATE NOCASE
-       GROUP BY c.id
+       GROUP BY c.id, c.name, c.stage, c.deal_value, c.origin_campaign
        ORDER BY msgs DESC
        LIMIT ?`
     )

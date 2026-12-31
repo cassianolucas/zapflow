@@ -34,6 +34,12 @@ try {
   await ok('/api/contacts', { method: 'POST', body: { name: 'Cliente do backup', phone: '5531900003333' } });
   assert.equal((await ok('/api/settings/ai', { method: 'POST', body: { provider: 'openai', apiKey: 'sk-teste-123' } })).hasKey, true);
 
+  // Registros que apontam para outros (etapas do processo, composição do produto…): têm de voltar juntos.
+  const cli = (await ok('/api/contacts')).find((c) => c.name === 'Cliente do backup').id;
+  const modelo = await ok('/api/processos/modelos', { method: 'POST', body: { nome: 'Modelo do backup', etapas: [{ nome: 'Primeira' }, { nome: 'Segunda' }] } });
+  await ok('/api/processos', { method: 'POST', body: { cliente_id: cli, modelo_id: modelo.id || modelo.modelo?.id, titulo: 'Processo do backup' } });
+  await ok('/api/products', { method: 'POST', body: { name: 'Produto do backup', price: 10, stock: 5 } });
+
   const baixar = async (c) => {
     const r = await fetch(`${base}/api/backup-unidade/arquivo`, { headers: { Cookie: c.cookies(), Origin: base } });
     assert.equal(r.status, 200);
@@ -66,6 +72,14 @@ try {
   const j = await r.json();
   assert.equal(r.status, 200, JSON.stringify(j));
   assert.deepEqual(await nomes(), antes, 'voltou como era');
+  // Tabela por tabela, linha por linha, igual ao arquivo (fora o que a própria restauração registra).
+  const depois = JSON.parse(zlib.gunzipSync(await baixar(gil)).toString('utf8')).tabelas;
+  assert.ok(conteudo.tabelas.processo_etapas.linhas.length > 0, 'o teste precisa de etapas');
+  const linhasDe = (t) => t.linhas.map((l) => JSON.stringify(l)).sort();
+  for (const [nome, t] of Object.entries(conteudo.tabelas)) {
+    if (/^(settings|consult_)/.test(nome)) continue;
+    assert.deepEqual(linhasDe(depois[nome]), linhasDe(t), `tabela ${nome} voltou diferente`);
+  }
   assert.ok(j.copiaAntes, 'guardou uma cópia do estado de antes');
 
   // Desfazer: volta o estado B.

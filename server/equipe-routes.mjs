@@ -8,7 +8,9 @@
 //   edita os que ele mesmo criou.
 import { uid } from './db.mjs';
 import { hashPassword, validatePasswordStrength } from './auth-security.mjs';
-import { ehDono, redeDb, unidadeDaRequisicao } from './rede.mjs';
+import { USA_POSTGRES } from './banco.mjs';
+import { conferirLimite, convidarPessoa, criarPessoa, definirSituacao, desfazerPessoa, pessoaPorEmail, vinculoAqui } from './tenancy/tenants.mjs';
+import { aoAbrirTenant, ehDono, redeDb, unidadeDaRequisicao } from './rede.mjs';
 import {
   ACOES,
   CARDS,
@@ -190,7 +192,7 @@ export function podeMexerNaPessoa(req, alvo, geridas) {
 
 export function registerEquipeRoutes(app) {
   try {
-    migrarCargosDeGestor();
+    aoAbrirTenant(migrarCargosDeGestor);
   } catch (err) {
     console.error('[cargos] migração para empresa:', err?.message || err);
   }
@@ -371,21 +373,33 @@ export function registerEquipeRoutes(app) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Informe um e-mail válido.' });
     const erroSenha = validatePasswordStrength(senha);
     if (erroSenha) return res.status(400).json({ error: erroSenha });
-    if (redeDb.prepare('SELECT 1 FROM auth_users WHERE email = ?').get(email)) return res.status(409).json({ error: 'Já existe uma pessoa com esse e-mail.' });
+    const conhecida = pessoaPorEmail(email);
+    if (conhecida && (!USA_POSTGRES || vinculoAqui(conhecida.id))) return res.status(409).json({ error: 'Já existe uma pessoa com esse e-mail.' });
     const acessos = validarAcessos(req.body?.acessos, req, geridas);
     if (acessos.erro) return res.status(400).json({ error: acessos.erro });
     if (!ehDono(req.authUser) && !acessos.lista.length) return res.status(400).json({ error: 'Dê acesso a pelo menos uma unidade sua.' });
-    const id = uid('usr');
-    const t = agora();
+    conferirLimite('usuarios');
+    if (conhecida) {
+      // A conta é da pessoa e serve a outras organizações: ela aceita o convite com a senha que já tem.
+      redeDb.exec('BEGIN');
+      try {
+        convidarPessoa(conhecida.id);
+        gravarAcessos(conhecida.id, acessos.lista);
+        redeDb.exec('COMMIT');
+      } catch (err) {
+        redeDb.exec('ROLLBACK');
+        throw err;
+      }
+      return res.json({ ok: true, convidado: true, pessoa: { id: conhecida.id, nome, email, dono: false, ativo: false, acessos: acessos.lista } });
+    }
+    const id = criarPessoa({ nome, email, hash: hashPassword(senha) });
     redeDb.exec('BEGIN');
     try {
-      redeDb
-        .prepare("INSERT INTO auth_users (id, name, email, role, password_hash, dono, ativo, created_at, updated_at) VALUES (?, ?, ?, 'membro', ?, 0, 1, ?, ?)")
-        .run(id, nome, email, hashPassword(senha), t, t);
       gravarAcessos(id, acessos.lista);
       redeDb.exec('COMMIT');
     } catch (err) {
       redeDb.exec('ROLLBACK');
+      desfazerPessoa(id);
       throw err;
     }
     res.json({ ok: true, pessoa: { id, nome, email, dono: false, ativo: true, acessos: acessos.lista } });
@@ -437,9 +451,8 @@ export function registerEquipeRoutes(app) {
         const msg = verificarAntesDeDesativar(alvo.id);
         if (msg) return res.status(409).json({ error: msg, code: 'TEM_CARTEIRA' });
       }
-      redeDb.prepare('UPDATE auth_users SET ativo = ?, updated_at = ? WHERE id = ?').run(ativo, agora(), alvo.id);
-      // Desativou: derruba as sessões abertas na hora.
-      if (!ativo) redeDb.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(alvo.id);
+      // Só nesta organização. Desativou: derruba as sessões abertas nela na hora.
+      definirSituacao(alvo.id, Boolean(ativo));
       res.json({ ok: true });
     });
   }

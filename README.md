@@ -240,6 +240,10 @@ Abrir o ZapFlow por `http://IP-do-servidor:4180` funciona para dar uma olhada, m
 
 Coloque um proxy com HTTPS na frente: o do Dokploy ou Coolify, Caddy (`seu-dominio { reverse_proxy 127.0.0.1:4180 }`) ou Nginx com Let's Encrypt. O ZapFlow lê o `X-Forwarded-Proto` e o `X-Forwarded-For` do proxy quando ele está na mesma máquina ou na rede privada (Docker, Dokploy). Se o seu proxy estiver em outro endereço, informe-o em `TRUST_PROXY` (IP, faixa ou número de saltos).
 
+### SaaS: várias organizações no PostgreSQL
+
+Com `DATABASE_URL` definida, o Faluzap CRM atende várias organizações no mesmo PostgreSQL, cada uma vendo só os próprios dados. Sem ela, nada muda: SQLite, uma organização. Instalação, migração do SQLite e limites: [docs/MULTI-TENANT.md](docs/MULTI-TENANT.md).
+
 ### Desenvolvimento
 
 Em um terminal, inicie o backend:
@@ -298,6 +302,8 @@ O WhatsApp precisa ser pareado com a sessão local. As credenciais OAuth e de pr
 | `npm run typecheck` | Verifica os tipos TypeScript sem emitir arquivos. |
 | `npm start` | Inicia o servidor Express e serve a aplicação. |
 | `npm test` | Roda todos os `scripts/test-*.mjs`, cada um isolado e com o banco em memória. |
+| `npm run test:pg` | A mesma suíte no PostgreSQL, mais os testes de isolamento entre organizações. |
+| `npm run migrar-para-saas` | Leva uma instalação em SQLite para o PostgreSQL multi-tenant. |
 
 Os testes de regressão são scripts independentes em `scripts/`. Para rodar um só:
 

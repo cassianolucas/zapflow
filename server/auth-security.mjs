@@ -1,52 +1,25 @@
 import crypto from 'node:crypto';
-import { db, getSetting, setSetting, uid } from './db.mjs';
-import { redeDb, migrarLoginParaRede, ehDono, ID_UNIDADE_PRINCIPAL } from './rede.mjs';
+import { AsyncResource } from 'node:async_hooks';
+import { USA_POSTGRES } from './banco.mjs';
+import { db, getSetting, naUnidade, noTenant, setSetting, tenantDaUnidade, uid, unidadeAtualId } from './db.mjs';
+import { redeDb, sistemaDb, migrarLoginParaRede, vincularContasLocais, ehDono, ID_UNIDADE_PRINCIPAL, TENANT_PADRAO } from './rede.mjs';
+import {
+  CADASTRO_ABERTO,
+  aceitarConvite,
+  assumirTenantPadrao,
+  ativarTenant,
+  criarOrganizacao,
+  recusarConvite,
+  resolverTenant,
+  tenantsDaPessoa,
+} from './tenancy/tenants.mjs';
 import { registrarAuditoria } from './auditoria.mjs';
 
 const SESSION_COOKIE = 'zapflow_sid';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 
-// Ensure auth tables exist
-redeDb.exec(`
-  CREATE TABLE IF NOT EXISTS auth_users (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
-    role TEXT NOT NULL DEFAULT 'admin',
-    password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS auth_sessions (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL,
-    token_hash TEXT NOT NULL UNIQUE,
-    ip TEXT,
-    user_agent TEXT,
-    expires_at TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    last_seen_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS auth_audit_log (
-    id TEXT PRIMARY KEY,
-    event TEXT NOT NULL,
-    email TEXT,
-    ip TEXT,
-    user_agent TEXT,
-    detail TEXT,
-    created_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_auth_sessions_token ON auth_sessions(token_hash);
-  CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id);
-`);
-// Dono da rede: enxerga e administra todas as empresas e unidades.
-try { redeDb.exec('ALTER TABLE auth_users ADD COLUMN dono INTEGER NOT NULL DEFAULT 0'); } catch {}
-// Pessoa desativada não entra mais, mas o histórico dela fica.
-try { redeDb.exec('ALTER TABLE auth_users ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1'); } catch {}
 migrarLoginParaRede();
+vincularContasLocais();
 
 function sha256(input) {
   return crypto.createHash('sha256').update(String(input)).digest('hex');
@@ -125,10 +98,66 @@ function clearSessionCookie(req, res) {
   res.setHeader('Set-Cookie', parts.join('; '));
 }
 
-function logAudit(event, req, email = null, detail = null) {
+/** Nome do operador e perfil da empresa digitados no primeiro acesso. Roda na unidade inicial do tenant. */
+function gravarPerfilInicial({ name, email, companyProfile }) {
+  const now = new Date().toISOString();
+  // Sync operator profile in system_config
+  const sysCfg = getSetting('system_config', {}) || {};
+  setSetting('system_config', {
+    ...sysCfg,
+    operatorName: name.slice(0, 120),
+    operatorEmail: email.slice(0, 160),
+  });
+
+  // Save initial Company Profile if provided during onboarding!
+  if (companyProfile && typeof companyProfile === 'object') {
+    const cp = companyProfile;
+    const cleanList = (val) => {
+      if (Array.isArray(val)) return val.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 80);
+      if (typeof val === 'string') return val.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 80);
+      return [];
+    };
+    setSetting('company_profile', {
+      companyName: String(cp.companyName || '').trim().slice(0, 120),
+      segment: String(cp.segment || '').trim().slice(0, 120),
+      whatWeDo: String(cp.whatWeDo || '').trim().slice(0, 1200),
+      whoWeServe: String(cp.whoWeServe || '').trim().slice(0, 1000),
+      differentials: String(cp.differentials || '').trim().slice(0, 1000),
+      toneOfVoice: String(cp.toneOfVoice || '').trim().slice(0, 500),
+      blacklist: cleanList(cp.blacklist),
+      forbiddenJargon: cleanList(cp.forbiddenJargon),
+      serviceRules: String(cp.serviceRules || '').trim().slice(0, 1200),
+      businessHours: String(cp.businessHours || '').trim().slice(0, 240),
+      updatedAt: now,
+    });
+    // A empresa da rede nasce como "Minha Empresa" antes de existir conta: o nome digitado aqui vale para ela.
+    const nomeEmpresa = String(cp.companyName || '').trim().slice(0, 120);
+    if (nomeEmpresa.length >= 2) {
+      const principal = redeDb.prepare('SELECT empresa_id FROM rede_unidades WHERE id = ?').get(unidadeAtualId());
+      if (principal) {
+        redeDb
+          .prepare('UPDATE rede_empresas SET nome = ?, segmento = ?, atualizado_em = ? WHERE id = ?')
+          .run(nomeEmpresa, String(cp.segment || '').trim().slice(0, 120), now, principal.empresa_id);
+      }
+    }
+  }
+}
+
+// O login acontece antes de o tenant ser conhecido; o pedido pode ter chegado com a unidade de outro.
+const semContexto = new AsyncResource('zapflow-login');
+const foraDoPedido = (fn) => semContexto.runInAsyncScope(fn);
+
+function logAudit(event, req, email = null, detail = null, tenantId = undefined) {
+  const pessoa = email ? sistemaDb.prepare('SELECT id, name FROM auth_users WHERE email = ?').get(String(email).toLowerCase()) : null;
+  // De qual organização é este evento: a da sessão ou, no login, a única da pessoa. Pode não haver (e-mail que não existe).
+  if (tenantId === undefined) {
+    const quem = req.authUser || pessoa;
+    const meus = quem && USA_POSTGRES ? tenantsDaPessoa(quem.id) : [];
+    tenantId = req.authUser?.tenantId || (meus.length === 1 ? meus[0].id : null);
+  }
   try {
-    redeDb.prepare(
-      'INSERT INTO auth_audit_log (id, event, email, ip, user_agent, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    sistemaDb.prepare(
+      'INSERT INTO auth_audit_log (id, event, email, ip, user_agent, detail, created_at, tenant_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     ).run(
       uid('aud'),
       event,
@@ -136,12 +165,13 @@ function logAudit(event, req, email = null, detail = null) {
       getClientIp(req).slice(0, 80),
       String(req.headers['user-agent'] || '').slice(0, 220),
       detail ? String(detail).slice(0, 300) : null,
-      new Date().toISOString()
+      new Date().toISOString(),
+      USA_POSTGRES ? tenantId : null
     );
   } catch {}
   // Entrar, sair, errar a senha e trocar a senha também ficam na auditoria da rede.
-  const pessoa = email ? redeDb.prepare('SELECT id, name FROM auth_users WHERE email = ?').get(String(email).toLowerCase()) : null;
-  registrarAuditoria({
+  if (USA_POSTGRES && !tenantId) return;
+  const registrar = () => registrarAuditoria({
     tipo: 'login',
     userId: pessoa?.id || req.authUser?.id || null,
     userNome: pessoa?.name || req.authUser?.name || null,
@@ -152,15 +182,17 @@ function logAudit(event, req, email = null, detail = null) {
     ip: getClientIp(req),
     agente: req.headers['user-agent'],
   });
+  if (USA_POSTGRES) foraDoPedido(() => noTenant(tenantId, registrar));
+  else registrar();
 }
 
-function createSession(userId, req) {
+function createSession(userId, req, tenantId = null) {
   const rawToken = crypto.randomBytes(32).toString('hex');
   const tokenHash = sha256(rawToken);
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
-  redeDb.prepare(
-    'INSERT INTO auth_sessions (id, user_id, token_hash, ip, user_agent, expires_at, created_at, last_seen_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+  sistemaDb.prepare(
+    'INSERT INTO auth_sessions (id, user_id, token_hash, ip, user_agent, expires_at, created_at, last_seen_at, tenant_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
   ).run(
     uid('ses'),
     userId,
@@ -169,10 +201,11 @@ function createSession(userId, req) {
     String(req.headers['user-agent'] || '').slice(0, 220),
     expiresAt,
     now.toISOString(),
-    now.toISOString()
+    now.toISOString(),
+    USA_POSTGRES ? tenantId : null
   );
   // Cleanup expired sessions opportunistically
-  redeDb.prepare('DELETE FROM auth_sessions WHERE expires_at < ?').run(now.toISOString());
+  sistemaDb.prepare('DELETE FROM auth_sessions WHERE expires_at < ?').run(now.toISOString());
   return rawToken;
 }
 
@@ -182,27 +215,28 @@ export function getSessionUser(req) {
   if (!rawToken) return null;
   const tokenHash = sha256(rawToken);
   const nowIso = new Date().toISOString();
-  const row = redeDb
+  const row = sistemaDb
     .prepare(
-      `SELECT s.id as session_id, s.expires_at, u.id, u.name, u.email, u.role
+      `SELECT s.id as session_id, s.expires_at, s.tenant_id, u.id, u.name, u.email, u.role
        FROM auth_sessions s
        JOIN auth_users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ? AND u.ativo = 1`
     )
     .get(tokenHash, nowIso);
   if (!row) return null;
-  redeDb.prepare('UPDATE auth_sessions SET last_seen_at = ? WHERE id = ?').run(nowIso, row.session_id);
+  sistemaDb.prepare('UPDATE auth_sessions SET last_seen_at = ? WHERE id = ?').run(nowIso, row.session_id);
   return {
     id: row.id,
     name: row.name,
     email: row.email,
     role: row.role,
     sessionId: row.session_id,
+    tenantId: row.tenant_id || null,
   };
 }
 
 export function hasAnyUser() {
-  const row = redeDb.prepare('SELECT COUNT(*) as c FROM auth_users').get();
+  const row = sistemaDb.prepare('SELECT COUNT(*) as c FROM auth_users').get();
   return Number(row?.c || 0) > 0;
 }
 
@@ -382,6 +416,8 @@ function verifyBearerToken(req) {
   if (!auth.startsWith('Bearer ')) return false;
   const raw = auth.slice(7).trim();
   if (!raw) return false;
+  // O token vale na unidade citada no pedido, e só nela: sem unidade não há com o que comparar.
+  if (USA_POSTGRES && !req.contextoUnidade?.unidadeId) return false;
 
   // Check MCP token
   const mcpToken = String(getSetting('mcp_token', '') || '');
@@ -450,6 +486,26 @@ export function requireAuthMiddleware(req, res, next) {
       }
     }
 
+    // 4) Organização: sai da sessão e do vínculo gravado no banco, nunca do que o navegador mandou.
+    if (USA_POSTGRES) {
+      const { tenantId, motivo } = resolverTenant(user);
+      if (!tenantId) {
+        return res.status(403).json({
+          error: motivo === 'ESCOLHER_TENANT' ? 'Escolha a organização para continuar.' : 'Sua conta não faz parte de nenhuma organização ativa.',
+          code: motivo,
+        });
+      }
+      user.tenantId = tenantId;
+      const store = req.contextoUnidade;
+      if (store.unidadeId && tenantDaUnidade(store.unidadeId) !== tenantId) {
+        if (store.origem === 'explicita') return res.status(403).json({ error: 'Você não tem acesso a esta unidade.', code: 'UNIDADE_SEM_ACESSO' });
+        store.unidadeId = null;
+        store.origem = 'padrao';
+      }
+      store.tenantId = tenantId;
+      store.userId = user.id;
+    }
+
     req.authUser = user;
     req.authType = 'session';
     return next();
@@ -486,18 +542,127 @@ export function registerAuthRoutes(app) {
     let sessionsCount = 0;
     if (user) {
       sessionsCount = Number(
-        redeDb.prepare('SELECT COUNT(*) as c FROM auth_sessions WHERE user_id = ? AND expires_at > ?')
+        sistemaDb.prepare('SELECT COUNT(*) as c FROM auth_sessions WHERE user_id = ? AND expires_at > ?')
           .get(user.id, new Date().toISOString())?.c || 0
       );
     }
+    const organizacoes = user ? situacaoDosTenants(user) : null;
     res.json({
       initialized,
       authenticated: Boolean(user),
-      user: user ? { id: user.id, name: user.name, email: user.email, role: user.role, dono: ehDono(user) } : null,
+      user: user ? { id: user.id, name: user.name, email: user.email, role: user.role, dono: USA_POSTGRES ? organizacoes.atual?.papel === 'admin' : ehDono(user) } : null,
+      multiTenant: USA_POSTGRES,
+      cadastroAberto: CADASTRO_ABERTO,
+      ...(organizacoes || {}),
       security: {
         https: isHttpsRequest(req),
         sessionsCount,
       },
+    });
+  });
+
+  // ─── Organizações (tenants) da pessoa logada ──────────────────────────
+  function situacaoDosTenants(user) {
+    if (!USA_POSTGRES) return { atual: null, tenants: [], convites: [] };
+    const { tenantId } = resolverTenant(user);
+    const todos = tenantsDaPessoa(user.id, { convites: true });
+    return {
+      atual: todos.find((t) => t.id === tenantId) || null,
+      tenants: todos.filter((t) => t.situacao === 'ativo'),
+      convites: todos.filter((t) => t.situacao === 'convidado').map(({ id, nome }) => ({ id, nome })),
+    };
+  }
+  const logado = (req, res) => {
+    if (req.authUser) return true;
+    res.status(401).json({ error: 'Autenticação necessária para acessar este recurso.', code: 'AUTH_REQUIRED' });
+    return false;
+  };
+  const responder = (res, fn) => {
+    try {
+      res.json({ ok: true, ...fn() });
+    } catch (err) {
+      if (!err.status || err.status >= 500) console.error('[tenant]', err?.message || err);
+      res.status(err.status || 500).json({ error: err.status && err.status < 500 ? err.message : 'Não foi possível concluir.', code: err.code });
+    }
+  };
+  // A unidade aberta era da organização anterior.
+  const esquecerUnidade = (res) => res.append('Set-Cookie', 'zapflow_unidade=; Path=/; SameSite=Lax; Max-Age=0');
+
+  app.get('/api/auth/tenants', (req, res) => {
+    if (!logado(req, res)) return;
+    responder(res, () => situacaoDosTenants(req.authUser));
+  });
+
+  app.post('/api/auth/tenants/:id/ativar', (req, res) => {
+    if (!logado(req, res)) return;
+    responder(res, () => {
+      ativarTenant(req.authUser.sessionId, req.authUser.id, req.params.id);
+      esquecerUnidade(res);
+      logAudit('tenant_ativado', req, req.authUser.email, null, req.params.id);
+      return situacaoDosTenants({ ...req.authUser, tenantId: req.params.id });
+    });
+  });
+
+  for (const [acao, fazer] of [['aceitar', aceitarConvite], ['recusar', recusarConvite]]) {
+    app.post(`/api/auth/tenants/:id/${acao}`, (req, res) => {
+      if (!logado(req, res)) return;
+      responder(res, () => {
+        fazer(req.authUser.id, req.params.id);
+        logAudit(`convite_${acao}`, req, req.authUser.email, null, req.params.id);
+        return situacaoDosTenants(req.authUser);
+      });
+    });
+  }
+
+  // Outra organização para quem já tem conta. Fechado por padrão, como o cadastro.
+  app.post('/api/auth/tenants', authRateLimiter, (req, res) => {
+    if (!logado(req, res)) return;
+    if (!CADASTRO_ABERTO) return res.status(403).json({ error: 'A criação de organizações está fechada nesta instalação.', code: 'CADASTRO_FECHADO' });
+    const nome = String(req.body?.nome || '').trim().slice(0, 120);
+    if (nome.length < 2) return res.status(400).json({ error: 'Dê um nome para a organização.' });
+    responder(res, () => {
+      const novo = foraDoPedido(() => criarOrganizacao({ nome, userId: req.authUser.id }));
+      ativarTenant(req.authUser.sessionId, req.authUser.id, novo.tenantId);
+      esquecerUnidade(res);
+      logAudit('tenant_criado', req, req.authUser.email, nome, novo.tenantId);
+      return situacaoDosTenants({ ...req.authUser, tenantId: novo.tenantId });
+    });
+  });
+
+  /** Confere nome, e-mail e senha de uma conta nova. Devolve o erro, ou os dados limpos. */
+  function lerContaNova(body) {
+    const name = String(body?.name || '').trim();
+    const email = String(body?.email || '').trim().toLowerCase();
+    const password = String(body?.password || '');
+    if (!name || name.length < 2) return { erro: 'Informe seu nome completo.' };
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { erro: 'Informe um e-mail válido.' };
+    const erro = validatePasswordStrength(password);
+    if (erro) return { erro };
+    return { name: name.slice(0, 120), email: email.slice(0, 160), password };
+  }
+
+  // Cadastro de um cliente novo do SaaS: pessoa, organização, vínculo de admin, empresa e unidade.
+  app.post('/api/auth/cadastro', authRateLimiter, (req, res) => {
+    if (!CADASTRO_ABERTO) return res.status(403).json({ error: 'O cadastro está fechado nesta instalação. Peça um convite.', code: 'CADASTRO_FECHADO' });
+    if (!hasAnyUser()) return res.status(409).json({ error: 'Crie primeiro a conta administradora da instalação.' });
+    const conta = lerContaNova(req.body);
+    if (conta.erro) return res.status(400).json({ error: conta.erro });
+    const nome = String(req.body?.companyProfile?.companyName || '').trim().slice(0, 120);
+    if (nome.length < 2) return res.status(400).json({ error: 'Informe o nome da empresa.' });
+    if (sistemaDb.prepare('SELECT 1 FROM auth_users WHERE email = ?').get(conta.email)) {
+      return res.status(409).json({ error: 'Já existe uma conta com esse e-mail. Entre com ela para criar outra organização.' });
+    }
+    responder(res, () => {
+      const novo = foraDoPedido(() => {
+        const r = criarOrganizacao({ nome, segmento: String(req.body.companyProfile.segment || '').trim().slice(0, 120), pessoa: { nome: conta.name, email: conta.email, hash: hashPassword(conta.password) } });
+        naUnidade(r.unidadeId, () => gravarPerfilInicial({ name: conta.name, email: conta.email, companyProfile: req.body.companyProfile }));
+        return r;
+      });
+      const token = createSession(novo.userId, req, novo.tenantId);
+      setSessionCookie(req, res, token);
+      esquecerUnidade(res);
+      logAudit('cadastro', req, conta.email, 'Organização criada', novo.tenantId);
+      return { user: { id: novo.userId, name: conta.name, email: conta.email, role: 'admin' } };
     });
   });
 
@@ -522,52 +687,16 @@ export function registerAuthRoutes(app) {
 
     const now = new Date().toISOString();
     const id = uid('usr');
-    redeDb.prepare(
+    sistemaDb.prepare(
       'INSERT INTO auth_users (id, name, email, role, password_hash, dono, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
     ).run(id, name.slice(0, 120), email.slice(0, 160), 'admin', hashPassword(password), now, now);
+    // O primeiro cadastro fica com o tenant que a instalação já criou (com a empresa e a unidade dele).
+    assumirTenantPadrao(id, USA_POSTGRES ? String(req.body?.companyProfile?.companyName || '').trim().slice(0, 120) : '');
+    const configurar = () => gravarPerfilInicial({ name, email, companyProfile: req.body?.companyProfile });
+    if (USA_POSTGRES) foraDoPedido(() => naUnidade(ID_UNIDADE_PRINCIPAL, configurar));
+    else configurar();
 
-    // Sync operator profile in system_config
-    const sysCfg = getSetting('system_config', {}) || {};
-    setSetting('system_config', {
-      ...sysCfg,
-      operatorName: name.slice(0, 120),
-      operatorEmail: email.slice(0, 160),
-    });
-
-    // Save initial Company Profile if provided during onboarding!
-    if (req.body?.companyProfile && typeof req.body.companyProfile === 'object') {
-      const cp = req.body.companyProfile;
-      const cleanList = (val) => {
-        if (Array.isArray(val)) return val.map((x) => String(x || '').trim()).filter(Boolean).slice(0, 80);
-        if (typeof val === 'string') return val.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 80);
-        return [];
-      };
-      setSetting('company_profile', {
-        companyName: String(cp.companyName || '').trim().slice(0, 120),
-        segment: String(cp.segment || '').trim().slice(0, 120),
-        whatWeDo: String(cp.whatWeDo || '').trim().slice(0, 1200),
-        whoWeServe: String(cp.whoWeServe || '').trim().slice(0, 1000),
-        differentials: String(cp.differentials || '').trim().slice(0, 1000),
-        toneOfVoice: String(cp.toneOfVoice || '').trim().slice(0, 500),
-        blacklist: cleanList(cp.blacklist),
-        forbiddenJargon: cleanList(cp.forbiddenJargon),
-        serviceRules: String(cp.serviceRules || '').trim().slice(0, 1200),
-        businessHours: String(cp.businessHours || '').trim().slice(0, 240),
-        updatedAt: now,
-      });
-      // A empresa da rede nasce como "Minha Empresa" antes de existir conta: o nome digitado aqui vale para ela.
-      const nomeEmpresa = String(cp.companyName || '').trim().slice(0, 120);
-      if (nomeEmpresa.length >= 2) {
-        const principal = redeDb.prepare('SELECT empresa_id FROM rede_unidades WHERE id = ?').get(ID_UNIDADE_PRINCIPAL);
-        if (principal) {
-          redeDb
-            .prepare('UPDATE rede_empresas SET nome = ?, segmento = ?, atualizado_em = ? WHERE id = ?')
-            .run(nomeEmpresa, String(cp.segment || '').trim().slice(0, 120), now, principal.empresa_id);
-        }
-      }
-    }
-
-    const token = createSession(id, req);
+    const token = createSession(id, req, TENANT_PADRAO);
     setSessionCookie(req, res, token);
     logAudit('setup', req, email, 'Conta administradora criada');
     return res.json({ ok: true, user: { id, name, email, role: 'admin' } });
@@ -584,18 +713,30 @@ export function registerAuthRoutes(app) {
       logAudit('login_bloqueado', req, email, 'Muitas falhas nesta conta');
       return muitasFalhas(res, lim.bloqueadoPor);
     }
-    const user = redeDb.prepare('SELECT * FROM auth_users WHERE email = ?').get(email);
+    const user = sistemaDb.prepare('SELECT * FROM auth_users WHERE email = ?').get(email);
     if (!user || !user.ativo || !verifyPassword(password, user.password_hash)) {
       lim.falhou();
       logAudit('login_fail', req, email, 'Credenciais inválidas');
       return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
     }
     lim.acertou();
+    // Desativada em todas as organizações de que fazia parte: não entra. (Sem vínculo nenhum a pessoa
+    // entra, mas toda rota de negócio responde 403 SEM_TENANT até ela aceitar um convite.)
+    if (USA_POSTGRES) {
+      const v = sistemaDb.prepare("SELECT COUNT(*) AS todos, SUM(CASE WHEN status = 'inativo' THEN 1 ELSE 0 END) AS inativos FROM tenant_users WHERE user_id = ?").get(user.id);
+      if (Number(v.todos) && Number(v.todos) === Number(v.inativos)) {
+        logAudit('login_fail', req, email, 'Conta desativada');
+        return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
+      }
+    }
     const token = createSession(user.id, req);
     setSessionCookie(req, res, token);
     logAudit('login_ok', req, user.email, 'Login realizado');
+    const meus = USA_POSTGRES ? tenantsDaPessoa(user.id) : [];
     return res.json({
       ok: true,
+      // Mais de uma organização: a tela pergunta em qual entrar.
+      escolherTenant: meus.length > 1,
       user: { id: user.id, name: user.name, email: user.email, role: user.role },
     });
   });
@@ -604,7 +745,7 @@ export function registerAuthRoutes(app) {
     const cookies = parseCookies(req);
     const rawToken = cookies[SESSION_COOKIE];
     if (rawToken) {
-      redeDb.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').run(sha256(rawToken));
+      sistemaDb.prepare('DELETE FROM auth_sessions WHERE token_hash = ?').run(sha256(rawToken));
     }
     clearSessionCookie(req, res);
     logAudit('logout', req, req.authUser?.email || null, 'Sessão encerrada');
@@ -613,7 +754,7 @@ export function registerAuthRoutes(app) {
 
   app.post('/api/auth/logout-all', (req, res) => {
     if (!req.authUser) return res.status(401).json({ error: 'Não autenticado.' });
-    redeDb.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(req.authUser.id);
+    sistemaDb.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(req.authUser.id);
     clearSessionCookie(req, res);
     logAudit('logout_all', req, req.authUser.email, 'Todas as sessões encerradas');
     return res.json({ ok: true });
@@ -623,18 +764,18 @@ export function registerAuthRoutes(app) {
     if (!req.authUser) return res.status(401).json({ error: 'Não autenticado.' });
     const currentPassword = String(req.body?.currentPassword || '');
     const newPassword = String(req.body?.newPassword || '');
-    const user = redeDb.prepare('SELECT * FROM auth_users WHERE id = ?').get(req.authUser.id);
+    const user = sistemaDb.prepare('SELECT * FROM auth_users WHERE id = ?').get(req.authUser.id);
     if (!conferirSenhaDaPessoa(req, res, currentPassword, user?.password_hash, 'Senha atual incorreta.')) return;
     const pwdErr = validatePasswordStrength(newPassword);
     if (pwdErr) return res.status(400).json({ error: pwdErr });
 
-    redeDb.prepare('UPDATE auth_users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
+    sistemaDb.prepare('UPDATE auth_users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
       hashPassword(newPassword),
       new Date().toISOString(),
       user.id
     );
     // Revoke all other sessions
-    redeDb.prepare('DELETE FROM auth_sessions WHERE user_id = ? AND id != ?').run(user.id, req.authUser.sessionId || '');
+    sistemaDb.prepare('DELETE FROM auth_sessions WHERE user_id = ? AND id != ?').run(user.id, req.authUser.sessionId || '');
     logAudit('password_change', req, user.email, 'Senha alterada e outras sessões revogadas');
     return res.json({ ok: true });
   });
@@ -642,10 +783,13 @@ export function registerAuthRoutes(app) {
   app.get('/api/auth/audit', (req, res) => {
     if (!req.authUser) return res.status(401).json({ error: 'Não autenticado.' });
     // O registro de login é da rede inteira: só o dono vê.
-    if (!ehDono(req.authUser)) return res.status(403).json({ error: 'Só o dono da rede vê o registro de acessos.' });
-    const items = redeDb
-      .prepare('SELECT id, event, email, ip, detail, created_at FROM auth_audit_log ORDER BY created_at DESC LIMIT 30')
-      .all();
+    const { tenantId } = resolverTenant(req.authUser);
+    if (!tenantId) return res.status(403).json({ error: 'Escolha a organização para continuar.', code: 'SEM_TENANT' });
+    req.authUser.tenantId = tenantId;
+    if (!(USA_POSTGRES ? foraDoPedido(() => noTenant(tenantId, () => ehDono(req.authUser))) : ehDono(req.authUser))) return res.status(403).json({ error: 'Só o dono da rede vê o registro de acessos.' });
+    const items = sistemaDb
+      .prepare('SELECT id, event, email, ip, detail, created_at FROM auth_audit_log WHERE (? = 0 OR tenant_id = ?) ORDER BY created_at DESC LIMIT 30')
+      .all(USA_POSTGRES ? 1 : 0, req.authUser.tenantId || '');
     return res.json({ items });
   });
 }

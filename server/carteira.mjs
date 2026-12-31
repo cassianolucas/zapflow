@@ -145,24 +145,49 @@ antesDeDesativarPessoa((userId) => {
 });
 
 // ── ciclo ────────────────────────────────────────────────────────────────
-function ultimaCompra(clienteId) {
-  const r = db
-    .prepare(
-      `SELECT MAX(d) d FROM (
-         SELECT created_at d FROM fin_contracts WHERE contact_id = ? AND kind = 'client' AND status NOT IN ('draft','canceled')
-         UNION ALL SELECT created_at FROM orders WHERE contact_id = ?
-         UNION ALL SELECT criado_em FROM processos WHERE cliente_id = ? AND status != 'cancelado'
-       )`
-    )
-    .get(clienteId, clienteId, clienteId);
-  // O dia da compra no fuso da operação (cortar o ISO em UTC dava o dia seguinte depois das 21h).
-  return r?.d ? localDate(r.d) : null;
+/**
+ * O que as regras do ciclo olham: de um cliente, ou da unidade inteira de uma vez (sem clienteId).
+ * A varredura da unidade fazia de 3 a 8 consultas por cliente: no PostgreSQL, 10 mil clientes = 25 s.
+ */
+function dadosDoCiclo(clienteId = null) {
+  const hoje = localDate();
+  const so = (coluna) => (clienteId ? `AND ${coluna} = ?` : '');
+  const ler = (sql, ...args) => db.prepare(sql).all(...args, ...(clienteId ? [clienteId] : []));
+  // Fica a primeira linha de cada cliente (a consulta já vem na ordem certa).
+  const primeiras = (linhas) => {
+    const m = new Map();
+    for (const l of linhas) if (!m.has(l.cid)) m.set(l.cid, l);
+    return m;
+  };
+  const compras = new Map();
+  for (const l of [
+    ...ler(`SELECT contact_id cid, MAX(created_at) d FROM fin_contracts WHERE contact_id IS NOT NULL AND kind = 'client' AND status NOT IN ('draft','canceled') ${so('contact_id')} GROUP BY contact_id`),
+    ...ler(`SELECT contact_id cid, MAX(created_at) d FROM orders WHERE contact_id IS NOT NULL ${so('contact_id')} GROUP BY contact_id`),
+    ...ler(`SELECT cliente_id cid, MAX(criado_em) d FROM processos WHERE status != 'cancelado' ${so('cliente_id')} GROUP BY cliente_id`),
+  ]) if (l.d && l.d > (compras.get(l.cid) || '')) compras.set(l.cid, l.d);
+  let notas = new Map();
+  try {
+    notas = primeiras(ler(`SELECT cliente_id cid, nota FROM avaliacoes WHERE nota IS NOT NULL AND respondido_em >= ? ${so('cliente_id')} ORDER BY respondido_em DESC`, somarCorridos(hoje, -90)));
+  } catch {}
+  return {
+    hoje,
+    // O dia da compra no fuso da operação (cortar o ISO em UTC dava o dia seguinte depois das 21h).
+    ultimaCompra: (id) => (compras.has(id) ? localDate(compras.get(id)) : null),
+    vencidas: primeiras(ler(`SELECT contact_id cid, due_date, amount_cents - discount_cents - paid_cents v FROM fin_entries WHERE entry_type = 'income' AND status IN ('pending','overdue','partial') AND due_date < ? ${so('contact_id')} ORDER BY due_date`, somarCorridos(hoje, -Number(lerAjuste('carteira.risco_parcela_dias'))))),
+    notas,
+    atrasados: primeiras(ler(`SELECT p.cliente_id cid, p.numero FROM processos p JOIN processo_etapas e ON e.processo_id = p.id WHERE p.status IN ('planejado','execucao') AND e.status IN ('nao_iniciada','andamento') AND e.data_prevista < ? ${so('p.cliente_id')}`, hoje)),
+    comProcesso: primeiras(ler(`SELECT DISTINCT cliente_id cid FROM processos WHERE status IN ('planejado','execucao','pausado') ${so('cliente_id')}`)),
+    comContrato: primeiras(ler(`SELECT DISTINCT contact_id cid FROM fin_contracts WHERE kind = 'client' AND status IN ('active','expiring') AND (end_date = '' OR end_date >= ?) ${so('contact_id')}`, hoje)),
+    notaRisco: Number(lerAjuste('carteira.nota_risco')),
+    tolerancia: Number(lerAjuste('carteira.recompra_tolerancia')),
+    inativoDias: Number(lerAjuste('carteira.inativo_dias')),
+  };
 }
 
 /** O ciclo pelas regras, com o motivo. Perdido só muda se o cliente comprar de novo. */
-export function calcularCiclo(c) {
-  const hoje = localDate();
-  const ultima = ultimaCompra(c.id);
+export function calcularCiclo(c, dados = dadosDoCiclo(c.id)) {
+  const { hoje } = dados;
+  const ultima = dados.ultimaCompra(c.id);
   if (c.ciclo === 'perdido') {
     if (ultima && c.perdido_em && ultima > String(c.perdido_em).slice(0, 10)) return { ciclo: 'ativo', motivo: 'voltou a comprar', ultima };
     return { ciclo: 'perdido', motivo: c.ciclo_motivo || c.perdido_motivo, ultima };
@@ -170,41 +195,35 @@ export function calcularCiclo(c) {
   if (!ultima) return { ciclo: 'lead', motivo: 'ainda não comprou', ultima };
 
   const riscos = [];
-  const xParcela = Number(lerAjuste('carteira.risco_parcela_dias'));
-  const vencida = db
-    .prepare("SELECT due_date, amount_cents - discount_cents - paid_cents v FROM fin_entries WHERE contact_id = ? AND entry_type = 'income' AND status IN ('pending','overdue','partial') AND due_date < ? ORDER BY due_date LIMIT 1")
-    .get(c.id, somarCorridos(hoje, -xParcela));
+  const vencida = dados.vencidas.get(c.id);
   if (vencida) riscos.push(`parcela de ${reais(vencida.v)} vencida há ${diasEntre(vencida.due_date, hoje)} dia(s)`);
-  try {
-    const nota = db.prepare('SELECT nota FROM avaliacoes WHERE cliente_id = ? AND nota IS NOT NULL AND respondido_em >= ? ORDER BY respondido_em DESC LIMIT 1').get(c.id, somarCorridos(hoje, -90));
-    if (nota && nota.nota <= Number(lerAjuste('carteira.nota_risco'))) riscos.push(`deu nota ${nota.nota}`);
-  } catch {}
-  const atrasado = db
-    .prepare("SELECT p.numero FROM processos p JOIN processo_etapas e ON e.processo_id = p.id WHERE p.cliente_id = ? AND p.status IN ('planejado','execucao') AND e.status IN ('nao_iniciada','andamento') AND e.data_prevista < ? LIMIT 1")
-    .get(c.id, hoje);
+  const nota = dados.notas.get(c.id);
+  if (nota && nota.nota <= dados.notaRisco) riscos.push(`deu nota ${nota.nota}`);
+  const atrasado = dados.atrasados.get(c.id);
   if (atrasado) riscos.push(`${atrasado.numero} atrasado pela equipe`);
   const freq = Number(c.frequencia_dias || 0);
   if (freq > 0) {
-    const esperada = somarCorridos(ultima, freq + Number(lerAjuste('carteira.recompra_tolerancia')));
+    const esperada = somarCorridos(ultima, freq + dados.tolerancia);
     if (esperada < hoje) riscos.push(`passou da data de recompra (esperada até ${dataBr(somarCorridos(ultima, freq))})`);
   }
   if (riscos.length) return { ciclo: 'em_risco', motivo: riscos.join('; '), ultima };
 
-  const temProcesso = db.prepare("SELECT 1 FROM processos WHERE cliente_id = ? AND status IN ('planejado','execucao','pausado') LIMIT 1").get(c.id);
-  const temContrato = db.prepare("SELECT 1 FROM fin_contracts WHERE contact_id = ? AND kind = 'client' AND status IN ('active','expiring') AND (end_date = '' OR end_date >= ?) LIMIT 1").get(c.id, hoje);
-  if (temProcesso) return { ciclo: 'ativo', motivo: 'processo em andamento', ultima };
-  if (temContrato) return { ciclo: 'ativo', motivo: 'contrato vigente', ultima };
-  const nDias = Number(lerAjuste('carteira.inativo_dias'));
+  if (dados.comProcesso.has(c.id)) return { ciclo: 'ativo', motivo: 'processo em andamento', ultima };
+  if (dados.comContrato.has(c.id)) return { ciclo: 'ativo', motivo: 'contrato vigente', ultima };
   const sem = diasEntre(ultima, hoje);
-  if (sem > nDias) return { ciclo: 'inativo', motivo: `${sem} dias sem comprar`, ultima };
+  if (sem > dados.inativoDias) return { ciclo: 'inativo', motivo: `${sem} dias sem comprar`, ultima };
   return { ciclo: 'ativo', motivo: `comprou em ${dataBr(ultima)}`, ultima };
 }
 
 export function atualizarCiclo(clienteId, autor = SISTEMA) {
   const c = db.prepare('SELECT * FROM contacts WHERE id = ?').get(clienteId);
-  if (!c) return null;
-  const novo = calcularCiclo(c);
+  return c ? gravarCiclo(c, calcularCiclo(c), autor) : null;
+}
+
+function gravarCiclo(c, novo, autor = SISTEMA) {
   const mudou = novo.ciclo !== c.ciclo;
+  // Nada de novo: não grava.
+  if (!mudou && c.ciclo_desde && (novo.motivo || '') === (c.ciclo_motivo || '') && (novo.ultima || null) === (c.ultima_compra_em || null)) return novo;
   db.prepare('UPDATE contacts SET ciclo = ?, ciclo_motivo = ?, ultima_compra_em = ?, ciclo_desde = CASE WHEN ? THEN ? ELSE COALESCE(ciclo_desde, ?) END WHERE id = ?').run(
     novo.ciclo, novo.motivo || '', novo.ultima, mudou ? 1 : 0, new Date().toISOString(), new Date().toISOString(), c.id
   );
@@ -224,8 +243,9 @@ export function recalcularCarteira({ forcar = false } = {}) {
   if (!forcar && Date.now() - (ultimaVarredura.get(u) || 0) < 60_000) return 0;
   ultimaVarredura.set(u, Date.now());
   let n = 0;
-  for (const { id } of db.prepare('SELECT id FROM contacts LIMIT 20000').all()) {
-    atualizarCiclo(id);
+  const dados = dadosDoCiclo();
+  for (const c of db.prepare('SELECT * FROM contacts LIMIT 20000').all()) {
+    gravarCiclo(c, calcularCiclo(c, dados));
     n += 1;
   }
   return n;

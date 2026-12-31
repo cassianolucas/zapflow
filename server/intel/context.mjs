@@ -239,7 +239,7 @@ export function topBuyers(limit = 15) {
               SUM(o.total_amount) AS revenue, COUNT(o.id) AS orders
        FROM orders o
        JOIN contacts c ON c.id = o.contact_id
-       GROUP BY c.id
+       GROUP BY c.id, c.name, c.stage, c.origin_campaign, c.origin_source
        ORDER BY revenue DESC
        LIMIT ?`
     )

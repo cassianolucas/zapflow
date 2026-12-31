@@ -93,6 +93,8 @@ import { OnboardingWizard } from './components/OnboardingWizard';
 import { AutoReplyPanel } from './components/AutoReplyPanel';
 import { TextoWhatsapp, Selo, EtiquetaAutomatica, EtiquetaIa, rotuloDia, mesmoDia, hora as horaWa } from './components/WhatsAppChat';
 import { AuthGate, type AuthUser } from './components/AuthGate';
+import { faltaEscolher } from './lib/organizacoes';
+import { EscolhaOrganizacao } from './components/EscolhaOrganizacao';
 import { RedeSwitcher } from './components/RedeSwitcher';
 import { RedeModule } from './components/RedeModule';
 import { CentralMultiempresa, EscolhaEntrada } from './components/CentralMultiempresa';
@@ -320,6 +322,9 @@ export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [authInitialized, setAuthInitialized] = useState(true);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  // Modo SaaS: entrou, mas falta escolher a organização.
+  const [faltaOrganizacao, setFaltaOrganizacao] = useState(false);
+  const [cadastroAberto, setCadastroAberto] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingStart, setOnboardingStart] = useState<'perfil' | 'whatsapp'>('perfil');
   const [data, setData] = useState<BootstrapData | null>(null);
@@ -1104,6 +1109,8 @@ export default function App() {
         const st = await res.json();
         if (!active) return;
         setAuthInitialized(Boolean(st.initialized));
+        setCadastroAberto(Boolean(st.cadastroAberto));
+        setFaltaOrganizacao(faltaEscolher(st));
         // Conta nova que ainda não terminou os primeiros passos vê a primeira conta; quem atualizou
         // vê as novidades. As duas são tela inteira antes do painel.
         const verPrimeiraConta = new URLSearchParams(window.location.search).get('preview') === 'primeira-conta';
@@ -1123,10 +1130,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (authUser) {
+    if (authUser && !faltaOrganizacao) {
       loadBootstrap();
     }
-  }, [authUser]);
+  }, [authUser, faltaOrganizacao]);
 
   const handleLogout = async () => {
     try {
@@ -1537,11 +1544,18 @@ export default function App() {
     return <AuthGate preview initialized={false} onAuthenticated={() => window.location.assign('/')} />;
   }
 
+  if (authUser && faltaOrganizacao) {
+    return <EscolhaOrganizacao nome={authUser.name || ''} onSair={() => { setFaltaOrganizacao(false); handleLogout(); }} />;
+  }
+
   if (!authUser) {
     return (
       <AuthGate
         initialized={authInitialized}
-        onAuthenticated={(u, opts) => {
+        cadastroAberto={cadastroAberto}
+        onAuthenticated={async (u, opts) => {
+          const st = await fetch('/api/auth/status').then((r) => r.json()).catch(() => ({}));
+          setFaltaOrganizacao(faltaEscolher(st));
           setAuthInitialized(true);
           pedirBoasVindas(u.name || '');
           setAuthUser(u);

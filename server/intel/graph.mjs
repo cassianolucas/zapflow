@@ -274,11 +274,9 @@ export function rebuildKnowledgeGraph() {
   // Necessidade real (1ª mensagem do cliente)
   const firstMsgs = db
     .prepare(
-      `SELECT m.id, m.contact_id, m.body, m.created_at FROM messages m
-       INNER JOIN (
-         SELECT contact_id, MIN(created_at) AS first_at FROM messages WHERE sender = 'client' GROUP BY contact_id
-       ) x ON x.contact_id = m.contact_id AND x.first_at = m.created_at
-       WHERE m.sender = 'client'`
+      `SELECT id, contact_id, body, created_at FROM (
+         SELECT id, contact_id, body, created_at, RANK() OVER (PARTITION BY contact_id ORDER BY created_at) AS pos FROM messages WHERE sender = 'client'
+       ) prim WHERE pos = 1`
     )
     .all();
   for (const m of firstMsgs) {

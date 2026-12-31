@@ -15,6 +15,8 @@ interface AuthGateProps {
   onAuthenticated: (user: AuthUser, opts?: { firstSetup?: boolean }) => void;
   /** Só mostra a tela (?preview=instalacao): não envia nada ao servidor. */
   preview?: boolean;
+  /** Modo SaaS com cadastro aberto: uma empresa nova cria a própria conta. */
+  cadastroAberto?: boolean;
 }
 
 function getPasswordStrength(pwd: string): { score: number; label: string; tone: 'weak' | 'mid' | 'strong' } {
@@ -29,7 +31,8 @@ function getPasswordStrength(pwd: string): { score: number; label: string; tone:
   return { score: 3, label: 'Forte', tone: 'strong' };
 }
 
-export const AuthGate: React.FC<AuthGateProps> = ({ initialized, onAuthenticated, preview = false }) => {
+export const AuthGate: React.FC<AuthGateProps> = ({ initialized, onAuthenticated, preview = false, cadastroAberto = false }) => {
+  const [cadastrando, setCadastrando] = useState(false);
   const [step, setStep] = useState<1 | 2>(1);
   const [previewDone, setPreviewDone] = useState(false);
   const [aceitouTermos, setAceitouTermos] = useState(false);
@@ -92,9 +95,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({ initialized, onAuthenticated
       setPreviewDone(true);
       return;
     }
+    if (cadastrando && companyName.trim().length < 2) return setError('Informe o nome da empresa.');
     setBusy(true);
     try {
-      const res = await fetch('/api/auth/setup', {
+      const res = await fetch(cadastrando ? '/api/auth/cadastro' : '/api/auth/setup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -122,16 +126,18 @@ export const AuthGate: React.FC<AuthGateProps> = ({ initialized, onAuthenticated
     }
   };
 
-  if (!initialized) {
+  if (!initialized || cadastrando) {
     // Criar a conta: o mesmo palco das novidades, com o print do painel no fundo e o bonequinho.
     // Depois daqui vêm as boas-vindas e os primeiros passos (PrimeiraConta.tsx).
     const titulo = step === 1 ? 'Vamos criar sua conta' : 'Agora, a sua empresa';
     const descricao =
       step === 1
-        ? 'Você fica como dono desta instalação. Depois daqui, só entra quem você convidar.'
+        ? cadastrando
+          ? 'Você administra a sua empresa aqui. Depois daqui, só entra quem você convidar.'
+          : 'Você fica como dono desta instalação. Depois daqui, só entra quem você convidar.'
         : 'O nome aparece no painel e nas propostas. O resto ensina a IA a falar do seu jeito, e dá para preencher depois.';
     return (
-      <div className="nv pc pc-setup is-aberta" role="main" aria-label="Instalação do Faluzap CRM">
+      <div className="nv pc pc-setup is-aberta" role="main" aria-label={cadastrando ? 'Cadastro no Faluzap CRM' : 'Instalação do Faluzap CRM'}>
         <div className="bv-aurora" aria-hidden="true">
           <i className="bv-mancha bv-mancha-1" />
           <i className="bv-mancha bv-mancha-2" />
@@ -146,7 +152,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({ initialized, onAuthenticated
           <header className="nv-topo">
             <span className="nv-marca">
               <LogoFaluzap altura={26} />
-              <span>Instalação</span>
+              <span>{cadastrando ? 'Cadastro' : 'Instalação'}</span>
             </span>
             <span className="pc-seguro" title="Sessão HttpOnly, senha com scrypt, proteção CSRF e trava contra força bruta">
               <ShieldCheck size={15} /> Senha cifrada e sessão protegida
@@ -245,6 +251,11 @@ export const AuthGate: React.FC<AuthGateProps> = ({ initialized, onAuthenticated
                   )}
 
                   <div className="auth-actions-row">
+                    {cadastrando && (
+                      <button type="button" className="nv-btn nv-btn-ghost" onClick={() => { setError(''); setCadastrando(false); }}>
+                        <ArrowLeft size={16} /> Já tenho conta
+                      </button>
+                    )}
                     <button type="submit" className="nv-btn nv-btn-acao auth-submit">
                       Continuar <ArrowRight size={16} />
                     </button>
@@ -400,6 +411,11 @@ export const AuthGate: React.FC<AuthGateProps> = ({ initialized, onAuthenticated
             <button type="submit" className="btn btn-acao auth-submit" disabled={busy}>
               <Lock size={14} /> {busy ? 'Verificando…' : 'Entrar no Faluzap CRM'}
             </button>
+            {cadastroAberto && (
+              <button type="button" className="btn" disabled={busy} onClick={() => { setError(''); setStep(1); setCadastrando(true); }}>
+                Criar conta para a minha empresa
+              </button>
+            )}
           </form>
         ) : null}
 

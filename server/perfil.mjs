@@ -7,8 +7,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { redeDb, ehDono } from './rede.mjs';
-import { AVATARS_DIR, MAX_AVATAR_BYTES, detectImageTypeFromMagic } from './garimpo-system.mjs';
+import { redeDb, sistemaDb, ehDono } from './rede.mjs';
+import { pastaDeAvatares, MAX_AVATAR_BYTES, detectImageTypeFromMagic } from './garimpo-system.mjs';
 import { permissoesNaUnidade, lerCargo } from './permissoes.mjs';
 import { conferirSenhaDaPessoa } from './auth-security.mjs';
 
@@ -87,7 +87,7 @@ function apagarArquivo(url) {
   const nome = path.basename(String(url || ''));
   if (!ARQUIVO_VALIDO.test(nome)) return;
   try {
-    fs.unlinkSync(path.join(AVATARS_DIR, nome));
+    fs.unlinkSync(path.join(pastaDeAvatares(), nome));
   } catch {}
 }
 
@@ -135,7 +135,7 @@ export function registerPerfilRoutes(app) {
     const u = redeDb.prepare('SELECT id, name, email, dono, password_hash FROM auth_users WHERE id = ?').get(req.authUser.id);
     if (!conferirSenhaDaPessoa(req, res, req.body?.senha, u?.password_hash, 'Senha atual incorreta.')) return;
     if (email === u.email) return res.status(400).json({ error: 'Esse já é o seu e-mail.' });
-    if (redeDb.prepare('SELECT 1 FROM auth_users WHERE email = ? AND id != ?').get(email, u.id)) return res.status(409).json({ error: 'Já existe outra pessoa com esse e-mail.' });
+    if (sistemaDb.prepare('SELECT 1 FROM auth_users WHERE email = ? AND id != ?').get(email, u.id)) return res.status(409).json({ error: 'Já existe outra pessoa com esse e-mail.' });
     redeDb.prepare('UPDATE auth_users SET email = ?, updated_at = ? WHERE id = ?').run(email, agora(), u.id);
     res.json({ ok: true, perfil: lerPerfil({ ...u, email }, req.unidadeId) });
   });
@@ -149,9 +149,8 @@ export function registerPerfilRoutes(app) {
     if (buf.length > MAX_AVATAR_BYTES) return res.status(413).json({ error: 'A foto pode ter no máximo 2 MB.' });
     const tipo = detectImageTypeFromMagic(buf);
     if (!tipo) return res.status(400).json({ error: 'O arquivo não é uma imagem PNG, JPEG ou WebP de verdade.' });
-    fs.mkdirSync(AVATARS_DIR, { recursive: true });
     const nome = `profile_${crypto.randomBytes(10).toString('hex')}.${tipo.ext}`;
-    fs.writeFileSync(path.join(AVATARS_DIR, nome), buf, { mode: 0o600 });
+    fs.writeFileSync(path.join(pastaDeAvatares(), nome), buf, { mode: 0o600 });
     garantir(req.authUser.id);
     apagarArquivo(linha(req.authUser.id)?.foto);
     const url = `/api/uploads/avatars/${nome}`;

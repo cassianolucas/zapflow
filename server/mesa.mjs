@@ -114,9 +114,8 @@ function blocoConversas(user, perm, dono) {
   const linhas = db
     .prepare(
       `SELECT c.id, c.name, c.atendente_id, c.atendente_nome, m.created_at, m.body FROM contacts c
-       JOIN messages m ON m.contact_id = c.id
-       JOIN (SELECT contact_id, MAX(created_at) mx FROM messages GROUP BY contact_id) u ON u.contact_id = m.contact_id AND u.mx = m.created_at
-       WHERE m.sender = 'client' AND c.finalizada_em IS NULL
+       JOIN (SELECT contact_id, sender, body, created_at, RANK() OVER (PARTITION BY contact_id ORDER BY created_at DESC) AS pos FROM messages) m ON m.contact_id = c.id
+       WHERE m.pos = 1 AND m.sender = 'client' AND c.finalizada_em IS NULL
        ORDER BY m.created_at ASC LIMIT 200`
     )
     .all()

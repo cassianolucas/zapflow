@@ -364,4 +364,7 @@ function indexarNaCarga() {
 }
 if (process.env.NODE_ENV === 'test') indexarNaCarga();
 // Depois da subida o banco exige unidade: a indexação da carga é da unidade principal.
-else setTimeout(() => naUnidade(unidadeAtualId(), indexarNaCarga), 1500).unref?.();
+else {
+  const principal = unidadeAtualId();
+  setTimeout(() => naUnidade(principal, indexarNaCarga), 1500).unref?.();
+}

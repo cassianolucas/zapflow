@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { iniciarPostgres } from './pg-de-teste.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -19,13 +20,28 @@ function freePort() {
 
 // `perfilDaEmpresa`: vai junto na criação da conta, como na instalação de verdade.
 export async function startTestServer({ guardarTerminal = false, env = {}, perfilDaEmpresa } = {}) {
+  // No PostgreSQL cada servidor de teste ganha um banco só dele, como o SQLite em memória.
+  // `env.DATABASE_URL` explícito usa aquele banco (ou o SQLite, se vazio).
+  let pg = null;
+  if (process.env.DATABASE_URL && !('DATABASE_URL' in env)) {
+    pg = await iniciarPostgres();
+    env = { ...env, DATABASE_URL: await pg.criarBanco() };
+  }
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   const child = spawn(process.execPath, [path.join(ROOT, 'server', 'index.mjs')], {
     env: { ...process.env, NODE_ENV: 'test', ZAPFLOW_TEST_MEMORY: '1', PORT: String(port), HOST: '127.0.0.1', ...env },
     stdio: ['ignore', 'ignore', guardarTerminal ? 'pipe' : 'inherit'],
   });
-  const stop = () => child.kill();
+  // Espera o processo sair antes de soltar o banco; sem PostgreSQL continua sendo só o kill.
+  const stop = () => {
+    if (pg) {
+      const p = pg;
+      pg = null;
+      child.once('exit', () => p.parar().catch(() => {}));
+    }
+    return child.kill();
+  };
   // Com guardarTerminal, o que o servidor escreve no stderr fica em `terminal()` (e continua aparecendo).
   let saida = '';
   if (guardarTerminal) {
@@ -82,5 +98,5 @@ export async function startTestServer({ guardarTerminal = false, env = {}, perfi
   // Resposta HTTP crua (para conferir cabeçalhos), com a sessão do admin.
   const raw = (p) => fetch(`${base}${p}`, { headers: { Cookie: api.cookies(), Origin: base } });
 
-  return { api, raw, base, stop, novoCliente, terminal };
+  return { api, raw, base, stop, novoCliente, terminal, urlDoBanco: env.DATABASE_URL || '' };
 }

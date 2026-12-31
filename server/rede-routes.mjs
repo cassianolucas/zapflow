@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { USA_POSTGRES } from './banco.mjs';
+import { conferirLimite } from './tenancy/tenants.mjs';
 import { db, getSetting, naUnidade, setSetting, uid, unidadeAtualId } from './db.mjs';
 import { permissoesNaUnidade, temEspecial } from './permissoes.mjs';
 import { pararUnidade, retomarNumerosDaUnidade } from './wa-numeros.mjs';
@@ -210,6 +212,7 @@ export function registerRedeRoutes(app) {
     if (!exigirDono(req, res)) return;
     const nome = texto(req.body?.nome);
     if (nome.length < 2) return res.status(400).json({ error: 'Dê um nome para a empresa.' });
+    conferirLimite('unidades');
     const cor = COR.test(String(req.body?.cor || '')) ? req.body.cor : '#22c55e';
     const t = agora();
     const empresaId = uid('emp');
@@ -257,6 +260,7 @@ export function registerRedeRoutes(app) {
       const origem = obterUnidade(copiarDe);
       if (!origem || origem.status !== 'ativa') return res.status(404).json({ error: 'A unidade para copiar a configuração não existe.' });
     }
+    conferirLimite('unidades');
     const unidade = criarUnidade({ empresaId: empresa.id, nome, endereco: dadosDeEndereco(req.body || {}), copiarDe: copiarDe || null });
     // A unidade nova já nasce com o catálogo da empresa (se houver).
     catalogoParaUnidadeNova(unidade.id);
@@ -359,8 +363,11 @@ export function registerRedeRoutes(app) {
     const u = obterUnidade(req.params.id);
     if (!u) return res.status(404).json({ error: 'Unidade não encontrada.' });
     const destino = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zapflow-unidade-')), `${u.id}.sqlite`);
-    const conn = bancoDaUnidade(u.id);
-    conn.exec(`VACUUM INTO '${destino.replace(/'/g, "''")}'`);
+    // naUnidade recusa unidade de outra organização; no PostgreSQL a cópia sai pelo escopo da unidade.
+    naUnidade(u.id, () => {
+      if (USA_POSTGRES) db.copiarParaSqlite(destino);
+      else bancoDaUnidade(u.id).exec(`VACUUM INTO '${destino.replace(/'/g, "''")}'`);
+    });
     const nomeArquivo = `zapflow-${u.nome.normalize('NFD').replace(/[^\w-]+/g, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.sqlite`;
     res.download(destino, nomeArquivo, () => fs.rm(path.dirname(destino), { recursive: true, force: true }, () => {}));
   });

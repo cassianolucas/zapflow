@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Building2, Check, ChevronsUpDown, Network, Search } from 'lucide-react';
+import { abrirOrganizacao, responderConvite, useOrganizacoes } from '../lib/organizacoes';
 import { abrirUnidade, carregarRede, useRede } from '../lib/rede';
 
 type Props = {
@@ -10,6 +11,9 @@ type Props = {
 /** Empresa e unidade abertas agora, com a troca entre as unidades que a pessoa pode abrir. */
 export function RedeSwitcher({ mini, onGerenciar }: Props) {
   const rede = useRede();
+  const org = useOrganizacoes();
+  const outras = org.tenants.filter((t) => t.id !== org.atual?.id);
+  const temOrganizacoes = outras.length > 0 || org.convites.length > 0;
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState('');
   const [trocando, setTrocando] = useState('');
@@ -48,7 +52,7 @@ export function RedeSwitcher({ mini, onGerenciar }: Props) {
   }, [rede.empresas, busca]);
 
   // Uma unidade só e sem poder criar outras: não há o que trocar.
-  if (!rede.carregado || (!rede.dono && total <= 1)) return null;
+  if (!rede.carregado || (!rede.dono && total <= 1 && !temOrganizacoes)) return null;
 
   const atual = rede.unidadeAtual;
   const empresa = rede.empresaAtual;
@@ -63,6 +67,17 @@ export function RedeSwitcher({ mini, onGerenciar }: Props) {
       setErro((e as Error).message);
       setTrocando('');
     }
+  }
+
+  async function naOrganizacao(id: string, acao: () => Promise<unknown>) {
+    setTrocando(id);
+    setErro('');
+    try {
+      await acao();
+    } catch (e) {
+      setErro((e as Error).message);
+    }
+    setTrocando('');
   }
 
   return (
@@ -124,6 +139,25 @@ export function RedeSwitcher({ mini, onGerenciar }: Props) {
               </div>
             ))}
             {!filtradas.length && <div className="rede-switch-vazio">Nada encontrado.</div>}
+            {temOrganizacoes && (
+              <div className="rede-switch-grupo">
+                <div className="rede-switch-grupo-nome">Outras organizações</div>
+                {outras.map((t) => (
+                  <button key={t.id} type="button" className="rede-switch-item" disabled={Boolean(trocando)} onClick={() => naOrganizacao(t.id, () => abrirOrganizacao(t.id))}>
+                    <span>{t.nome}</span>
+                    {trocando === t.id && <span className="rede-switch-local">abrindo…</span>}
+                  </button>
+                ))}
+                {org.convites.map((t) => (
+                  <button key={t.id} type="button" className="rede-switch-item" disabled={Boolean(trocando)} onClick={() => naOrganizacao(t.id, async () => org.setOrg(await responderConvite(t.id, true)))}>
+                    <span>
+                      {t.nome}
+                      <span className="rede-switch-local">convidou você · toque para aceitar</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           {erro && <div className="rede-switch-erro">{erro}</div>}
           {rede.dono && (

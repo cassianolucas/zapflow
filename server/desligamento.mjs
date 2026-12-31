@@ -8,6 +8,7 @@
 //   sessões na hora. Se uma unidade falhar no meio, a pessoa continua ativa e dá para repetir.
 // - Gestor só desliga quem está abaixo dele e só se tudo que precisa transferir está nas
 //   unidades que ele gerencia; o resto é com o dono.
+import { definirSituacao } from './tenancy/tenants.mjs';
 import { db, naUnidade } from './db.mjs';
 import { redeDb, ehDono, idsDasUnidadesAtivas } from './rede.mjs';
 import { permissoesNaUnidade, pode } from './permissoes.mjs';
@@ -147,8 +148,7 @@ export function desligarPessoa(req, alvo, geridas) {
   // Os verificadores de sempre (a carteira tem que ter zerado).
   const bloqueio = verificarAntesDeDesativar(alvo.id);
   if (bloqueio) throw erro(409, bloqueio, 'TEM_CARTEIRA');
-  redeDb.prepare('UPDATE auth_users SET ativo = 0, updated_at = ? WHERE id = ?').run(agora(), alvo.id);
-  redeDb.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(alvo.id);
+  definirSituacao(alvo.id, false);
   req.auditoriaPropria = true; // o registro abaixo já tem o antes e o depois
   registrarAuditoria({
     tipo: 'escrita',

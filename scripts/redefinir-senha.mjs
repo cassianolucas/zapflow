@@ -5,7 +5,7 @@
 // Todas as sessões abertas são encerradas: é preciso entrar de novo em todos os aparelhos.
 import readline from 'node:readline';
 import { uid } from '../server/db.mjs';
-import { redeDb, migrarLoginParaRede } from '../server/rede.mjs';
+import { sistemaDb, migrarLoginParaRede } from '../server/rede.mjs';
 import { hashPassword, validatePasswordStrength } from '../server/auth-security.mjs';
 
 // Um leitor só para o script inteiro (vários leitores perdem linhas quando a entrada vem por pipe).
@@ -32,10 +32,10 @@ function finish(code = 0) {
   process.exit(code);
 }
 
-// As contas moram no banco da rede (data/rede.sqlite), o mesmo que o login lê.
+// As contas moram no banco da rede (data/rede.sqlite), ou no PostgreSQL se DATABASE_URL estiver definida.
 // Numa instalação antiga que ainda não subiu o servidor, copia as contas para lá primeiro.
 migrarLoginParaRede();
-const users = redeDb.prepare('SELECT id, name, email FROM auth_users ORDER BY created_at').all();
+const users = sistemaDb.prepare('SELECT id, name, email FROM auth_users ORDER BY created_at').all();
 if (!users.length) {
   console.log('Ainda não existe conta neste ZapFlow. Abra o painel no navegador para criar a primeira.');
   finish(0);
@@ -77,9 +77,9 @@ if (again !== password) {
 }
 
 const now = new Date().toISOString();
-redeDb.prepare('UPDATE auth_users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hashPassword(password), now, user.id);
-const { changes } = redeDb.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(user.id);
-redeDb.prepare('INSERT INTO auth_audit_log (id, event, email, ip, user_agent, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+sistemaDb.prepare('UPDATE auth_users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hashPassword(password), now, user.id);
+const { changes } = sistemaDb.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(user.id);
+sistemaDb.prepare('INSERT INTO auth_audit_log (id, event, email, ip, user_agent, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
   uid('aud'),
   'password_reset_local',
   user.email,

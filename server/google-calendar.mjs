@@ -15,7 +15,7 @@ import { getWhatsAppStatus, sendWhatsAppText } from './baileys.mjs';
 import { getSessionUser } from './auth-security.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
+import { DATA_DIR } from './pastas.mjs';
 const KEY_FILE = path.join(DATA_DIR, '.secret.key');
 
 const GCAL_SCOPES = [

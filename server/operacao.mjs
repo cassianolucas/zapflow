@@ -39,11 +39,9 @@ function esperandoResposta() {
   return db
     .prepare(
       `SELECT c.id, c.name, c.stage, c.deal_value, c.atendente_id, c.atendente_nome, c.setor_id, m.body, m.created_at
-       FROM messages m
-       JOIN (SELECT contact_id, MAX(created_at) AS ult FROM messages GROUP BY contact_id) x
-         ON x.contact_id = m.contact_id AND x.ult = m.created_at
+       FROM (SELECT contact_id, sender, body, created_at, RANK() OVER (PARTITION BY contact_id ORDER BY created_at DESC) AS pos FROM messages) m
        JOIN contacts c ON c.id = m.contact_id
-       WHERE m.sender = 'client'
+       WHERE m.pos = 1 AND m.sender = 'client'
        ORDER BY m.created_at ASC`
     )
     .all();

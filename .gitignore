@@ -13,6 +13,8 @@ decisions.md
 # Referências internas (escopo, auditorias, rascunhos, posts): ficam só na máquina.
 # O README usa só o ícone e a imagem do post de lançamento.
 docs/*
+!docs/MULTI-TENANT.md
+!docs/INVENTARIO.md
 !docs/assets/
 docs/assets/*
 !docs/assets/zapflow-icon.svg

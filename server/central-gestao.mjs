@@ -143,7 +143,7 @@ function contratual({ vendedores = null } = {}) {
     .map((c) => ({ ir: { tipo: 'cliente', id: c.contact_id }, titulo: c.title, cliente: c.cliente || '', texto: `vence ${dataBr(c.end_date)}${c.readjustment_index ? ` · reajuste ${c.readjustment_index}` : ''}` }));
   const devedores = db
     .prepare(
-      `SELECT f.contact_id, ct.name, SUM(f.amount_cents - f.discount_cents - f.paid_cents) v, MIN(f.due_date) desde, COUNT(*) n
+      `SELECT f.contact_id, MAX(ct.name) AS name, SUM(f.amount_cents - f.discount_cents - f.paid_cents) v, MIN(f.due_date) desde, COUNT(*) n
        FROM fin_entries f LEFT JOIN contacts ct ON ct.id = f.contact_id
        WHERE f.entry_type = 'income' AND f.status IN ('pending','overdue','partial') AND f.due_date < ? AND f.contact_id IS NOT NULL
        GROUP BY f.contact_id ORDER BY v DESC LIMIT 50`
@@ -206,7 +206,7 @@ function financeira() {
       .prepare(
         `SELECT s.id, s.name, COUNT(*) total,
                 SUM(CASE WHEN po.previsto_em IS NOT NULL AND ((po.status = 'received' AND substr(po.received_at, 1, 10) > po.previsto_em) OR (po.status NOT IN ('received','canceled') AND po.previsto_em < ?)) THEN 1 ELSE 0 END) atrasos
-         FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id WHERE po.status != 'canceled' AND po.created_at >= ? GROUP BY s.id ORDER BY atrasos DESC, total DESC LIMIT 10`
+         FROM purchase_orders po JOIN suppliers s ON s.id = po.supplier_id WHERE po.status != 'canceled' AND po.created_at >= ? GROUP BY s.id, s.name ORDER BY atrasos DESC, total DESC LIMIT 10`
       )
       .all(hoje, somarCorridos(hoje, -180))
       .filter((f) => f.atrasos > 0)
@@ -252,7 +252,7 @@ function qualidade({ responsavelId: R }) {
     ? db
         .prepare(
           `SELECT v.processo_id, p.numero, p.titulo, p.cliente_id, MAX(v.rodada) rodadas, SUM(CASE WHEN v.decisao = 'ajuste' THEN 1 ELSE 0 END) ajustes
-           FROM validacoes v JOIN processos p ON p.id = v.processo_id WHERE v.pedido_em >= ? ${R ? `AND p.responsavel_id IN (${marcas(R)})` : ''} GROUP BY v.processo_id ORDER BY ajustes DESC LIMIT 30`
+           FROM validacoes v JOIN processos p ON p.id = v.processo_id WHERE v.pedido_em >= ? ${R ? `AND p.responsavel_id IN (${marcas(R)})` : ''} GROUP BY v.processo_id, p.numero, p.titulo, p.cliente_id ORDER BY ajustes DESC LIMIT 30`
         )
         .all(...[desde, ...(R || [])])
     : [];
@@ -283,7 +283,7 @@ function carteira({ soDe = null }) {
   if (!db.prepare("SELECT 1 FROM pragma_table_info('contacts') WHERE name = 'ciclo'").get()) return { numeros: {}, porVendedor: [], listas: { emRisco: [], posVendaAtrasado: [] } };
   const where = soDe ? `WHERE vendedor_id IN (${marcas(soDe)})` : '';
   const args = soDe ? [...soDe] : [];
-  const linhas = db.prepare(`SELECT COALESCE(vendedor_nome, '') vendedor, vendedor_id, ciclo, COUNT(*) n FROM contacts ${where} GROUP BY vendedor_id, ciclo`).all(...args);
+  const linhas = db.prepare(`SELECT COALESCE(MAX(vendedor_nome), '') vendedor, vendedor_id, ciclo, COUNT(*) n FROM contacts ${where} GROUP BY vendedor_id, ciclo`).all(...args);
   const numeros = { lead: 0, ativo: 0, em_risco: 0, inativo: 0, perdido: 0, semDono: 0 };
   const vend = new Map();
   for (const l of linhas) {

@@ -1,4 +1,3 @@
-import { DatabaseSync } from 'node:sqlite';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -6,12 +5,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
+import { DATA_DIR } from './pastas.mjs';
+import { USA_POSTGRES, abrirPostgres, abrirSqlite } from './banco.mjs';
+import { prepararBase } from './tenancy/esquema.mjs';
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 export const BANCO_EM_MEMORIA = process.env.NODE_ENV === 'test' && process.env.ZAPFLOW_TEST_MEMORY === '1';
 export const DB_PATH = BANCO_EM_MEMORIA ? ':memory:' : path.join(DATA_DIR, 'crm.sqlite');
 
+// ─── Dois modos ──────────────────────────────────────────────────────────────
+// PostgreSQL (SaaS): um banco e um schema para todos. O `db` abaixo é sempre o da unidade
+//   atendida agora, e leva o tenant e a unidade dela para dentro de cada comando
+//   (tenancy/escopo.mjs) e para a conexão (RLS). Sem unidade definida, recusa: não há "padrão".
+// SQLite (local, um tenant só): é o que está descrito a seguir.
+//
 // ─── Um banco por unidade ────────────────────────────────────────────────────
 // Cada unidade da rede tem o próprio arquivo SQLite. O `db` que todo o servidor
 // importa não é uma conexão: ele pergunta, a cada uso, qual unidade está sendo
@@ -22,20 +29,86 @@ export const DB_PATH = BANCO_EM_MEMORIA ? ':memory:' : path.join(DATA_DIR, 'crm.
 // A unidade principal é o banco de sempre (data/crm.sqlite). Quem já usava o
 // Faluzap CRM continua nela sem perceber nada.
 
-const principal = new DatabaseSync(DB_PATH);
+/** Base do SaaS: tenant padrão, a unidade dele e o banco do sistema (login). null no SQLite. */
+export const BASE = USA_POSTGRES ? prepararBase() : null;
+const principal = USA_POSTGRES ? null : abrirSqlite(DB_PATH);
 const contextoUnidade = new AsyncLocalStorage();
 // Fuso da operação guardado por unidade (ver operationTimezone).
 const fusoGuardado = new Map();
 let abrirUnidade = null; // (unidadeId) => DatabaseSync; registrado por rede.mjs
-let idPrincipal = null;
+let idPrincipal = BASE?.unidadeId || null;
 let bootFechado = false;
 const ddlDoBoot = []; // CREATE/ALTER rodados na subida, reaplicados em cada banco de unidade
 const ganchosDeUnidade = []; // funções de esquema e dados iniciais, rodadas em cada banco novo
 const avisosSemUnidade = new Set();
 
+// ─── Tenant do contexto (PostgreSQL) ─────────────────────────────────────────
+export class ErroDeTenant extends Error {
+  constructor(msg, status = 403, code = 'SEM_TENANT') {
+    super(msg);
+    this.status = status;
+    this.statusCode = status;
+    this.code = code;
+  }
+}
+const tenantPorUnidade = new Map(); // a unidade nunca muda de tenant: dá para guardar
+const bancosDeUnidade = new Map();
+const unidadesPreparadas = new Set();
+
+/** De qual tenant é esta unidade. Vem do banco, nunca do pedido. */
+export function tenantDaUnidade(unidadeId) {
+  if (!USA_POSTGRES) return 'local';
+  let t = tenantPorUnidade.get(unidadeId);
+  if (!t) {
+    t = BASE.sistema.prepare('SELECT tenant_id FROM rede_unidades WHERE id = ?').get(String(unidadeId || ''))?.tenant_id;
+    if (!t) throw new ErroDeTenant('Unidade não encontrada.', 404, 'UNIDADE_NAO_EXISTE');
+    tenantPorUnidade.set(unidadeId, t);
+  }
+  return t;
+}
+
+/** Tenant do que está rodando agora, ou null. A unidade manda; sem ela, vale o tenant da sessão. */
+export function tenantAtualId() {
+  if (!USA_POSTGRES) return 'local';
+  const st = contextoUnidade.getStore();
+  if (!st) return bootFechado ? null : BASE.tenantId;
+  if (st.unidadeId) {
+    const t = tenantDaUnidade(st.unidadeId);
+    if (st.tenantId && st.tenantId !== t) throw new ErroDeTenant('Esta unidade é de outra organização.', 403, 'TENANT_DIFERENTE');
+    return t;
+  }
+  return st.tenantId || null;
+}
+
+function bancoPostgresDaUnidade() {
+  const st = contextoUnidade.getStore();
+  const unidadeId = st ? st.unidadeId : bootFechado ? null : idPrincipal;
+  if (!unidadeId) throw new ErroDeTenant('Pedido sem unidade: não dá para saber de qual organização é.', 404, 'SEM_UNIDADE');
+  const tenantId = st ? tenantAtualId() : BASE.tenantId;
+  let conn = bancosDeUnidade.get(unidadeId);
+  if (!conn) {
+    conn = abrirPostgres({ tipo: 'unidade', tenantId, unidadeId });
+    bancosDeUnidade.set(unidadeId, conn);
+  }
+  // Primeira vez desta unidade neste processo: dados iniciais (o esquema já existe).
+  if (unidadeId !== idPrincipal && bootFechado && !unidadesPreparadas.has(unidadeId)) {
+    unidadesPreparadas.add(unidadeId);
+    try {
+      contextoUnidade.run({ unidadeId, tenantId }, () => {
+        for (const fn of ganchosDeUnidade) fn();
+      });
+    } catch (err) {
+      unidadesPreparadas.delete(unidadeId);
+      throw err;
+    }
+  }
+  return conn;
+}
+
 const DDL = /^\s*(?:--[^\n]*\n\s*)*(CREATE|ALTER|PRAGMA)\b/i;
 
 function conexaoAtual() {
+  if (USA_POSTGRES) return bancoPostgresDaUnidade();
   const st = contextoUnidade.getStore();
   if (st?.unidadeId && st.unidadeId !== idPrincipal && abrirUnidade) return abrirUnidade(st.unidadeId);
   if (!st && bootFechado) avisarSemUnidade();
@@ -62,7 +135,8 @@ function subirVersao(conn) {
   versaoContatos.set(conn, (versaoContatos.get(conn) || 0) + 1);
 }
 export function versaoDosContatos() {
-  return `${BOOT_ID}.${versaoContatos.get(conexaoAtual()) || 0}`;
+  // Com a unidade dentro: o mesmo número em outra unidade não pode parecer "nada mudou".
+  return `${BOOT_ID}.${unidadeAtualId()}.${versaoContatos.get(conexaoAtual()) || 0}`;
 }
 function vigiarEscrita(conn, stmt) {
   return new Proxy(stmt, {
@@ -109,7 +183,19 @@ export const db = new Proxy(
 
 /** Roda `fn` com o banco de uma unidade. Tudo que `fn` fizer depois (await, setTimeout) continua na mesma unidade. */
 export function naUnidade(unidadeId, fn) {
-  return contextoUnidade.run({ unidadeId }, fn);
+  if (!USA_POSTGRES) return contextoUnidade.run({ unidadeId }, fn);
+  // Quem está atendendo um tenant não abre unidade de outro, venha o id de onde vier.
+  const daqui = contextoUnidade.getStore() ? tenantAtualId() : null;
+  const tenantId = tenantDaUnidade(unidadeId);
+  if (daqui && daqui !== tenantId) throw new ErroDeTenant('Unidade não encontrada.', 404, 'TENANT_DIFERENTE');
+  return contextoUnidade.run({ unidadeId, tenantId, userId: contextoUnidade.getStore()?.userId || null }, fn);
+}
+
+/** Roda `fn` dentro de um tenant, sem unidade aberta (só o que é da organização inteira). */
+export function noTenant(tenantId, fn) {
+  const daqui = contextoUnidade.getStore() ? tenantAtualId() : null;
+  if (USA_POSTGRES && daqui && daqui !== tenantId) throw new ErroDeTenant('Organização não encontrada.', 404, 'TENANT_DIFERENTE');
+  return contextoUnidade.run({ unidadeId: null, tenantId }, fn);
 }
 
 /** Contexto atual (ou null). O objeto é mutável: o filtro de acesso pode corrigir a unidade da requisição. */
@@ -134,11 +220,16 @@ export function naRequisicao(chave, fn) {
 }
 
 export function unidadeAtualId() {
-  return contextoUnidade.getStore()?.unidadeId || idPrincipal;
+  const st = contextoUnidade.getStore();
+  if (USA_POSTGRES && (st || bootFechado)) return st?.unidadeId || null;
+  return st?.unidadeId || idPrincipal;
 }
 
+/** A primeira unidade do tenant (no SQLite, a da instalação). */
 export function ehUnidadePrincipal() {
-  return unidadeAtualId() === idPrincipal;
+  const id = unidadeAtualId();
+  if (id === idPrincipal || !USA_POSTGRES) return id === idPrincipal;
+  return Boolean(BASE.sistema.prepare('SELECT principal FROM rede_unidades WHERE id = ?').get(id)?.principal);
 }
 
 /** rede.mjs informa como abrir o banco de cada unidade e qual é a principal. */
@@ -186,7 +277,8 @@ export const bancoPrincipal = principal;
  */
 export function comUnidade(url) {
   const id = unidadeAtualId();
-  if (!id || id === idPrincipal) return url;
+  // No SaaS toda URL pública diz a unidade: é por ela que o servidor acha o tenant.
+  if (!id || (id === idPrincipal && !USA_POSTGRES)) return url;
   return `${url}${String(url).includes('?') ? '&' : '?'}u=${encodeURIComponent(id)}`;
 }
 

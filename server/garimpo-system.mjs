@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { db, getSetting, setSetting, uid, comUnidade, inicioDoDiaLocal } from './db.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = path.resolve(__dirname, '..', 'data');
+import { DATA_DIR } from './pastas.mjs';
+import { pastaDoTenant } from './tenancy/arquivos.mjs';
 const KEY_FILE = path.join(DATA_DIR, '.secret.key');
 
 db.exec(`
@@ -546,7 +547,7 @@ const DEFAULT_SYSTEM_CONFIG = {
   ],
 };
 
-export const AVATARS_DIR = path.join(DATA_DIR, 'uploads', 'avatars');
+export const pastaDeAvatares = () => pastaDoTenant('avatars');
 export const MAX_AVATAR_BYTES = 2 * 1024 * 1024; // 2 MB
 
 export function detectImageTypeFromMagic(buf) {
@@ -588,9 +589,8 @@ export function saveProfileAvatarFromDataUrl(dataUrl) {
     return { ok: false, status: 400, error: 'Conteúdo do arquivo não corresponde a uma imagem PNG, JPEG ou WebP válida.' };
   }
 
-  fs.mkdirSync(AVATARS_DIR, { recursive: true });
   const filename = `profile_${crypto.randomBytes(10).toString('hex')}.${detected.ext}`;
-  const dest = path.join(AVATARS_DIR, filename);
+  const dest = path.join(pastaDeAvatares(), filename);
   fs.writeFileSync(dest, buf, { mode: 0o600 });
 
   const current = readSystemConfig();
@@ -598,7 +598,7 @@ export function saveProfileAvatarFromDataUrl(dataUrl) {
     const prevName = path.basename(current.operatorAvatar);
     if (/^profile_[a-f0-9]+\.(png|jpg|webp)$/i.test(prevName)) {
       try {
-        fs.unlinkSync(path.join(AVATARS_DIR, prevName));
+        fs.unlinkSync(path.join(pastaDeAvatares(), prevName));
       } catch {
         /* ignore */
       }
@@ -620,7 +620,7 @@ export function removeProfileAvatar() {
     const prevName = path.basename(current.operatorAvatar);
     if (/^profile_[a-f0-9]+\.(png|jpg|webp)$/i.test(prevName)) {
       try {
-        fs.unlinkSync(path.join(AVATARS_DIR, prevName));
+        fs.unlinkSync(path.join(pastaDeAvatares(), prevName));
       } catch {
         /* ignore */
       }
@@ -1112,13 +1112,13 @@ export function registerSystemRoutes(app, deps) {
     if (!/^profile_[a-f0-9]+\.(png|jpg|webp)$/i.test(name)) {
       return res.status(400).json({ ok: false, error: 'Nome de arquivo inválido.' });
     }
-    const fullPath = path.join(AVATARS_DIR, name);
+    const fullPath = path.join(pastaDeAvatares(), name);
     if (!fs.existsSync(fullPath)) return res.status(404).end();
     const ext = path.extname(name).toLowerCase();
     const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
     res.setHeader('Content-Type', mime);
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'private, max-age=86400');
     fs.createReadStream(fullPath).pipe(res);
   });
 

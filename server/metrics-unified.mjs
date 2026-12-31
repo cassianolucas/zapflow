@@ -189,11 +189,10 @@ export function computeUnifiedMetrics({
   try {
     const lastMsgs = db
       .prepare(
-        `SELECT m.contact_id, m.sender
-         FROM messages m
-         INNER JOIN (
-           SELECT contact_id, MAX(created_at) AS max_at FROM messages GROUP BY contact_id
-         ) latest ON latest.contact_id = m.contact_id AND latest.max_at = m.created_at`
+        // RANK e não JOIN com MAX(): juntar messages com ela mesma levava 55 s no PostgreSQL sem estatísticas.
+        `SELECT contact_id, sender FROM (
+           SELECT contact_id, sender, RANK() OVER (PARTITION BY contact_id ORDER BY created_at DESC) AS pos FROM messages
+         ) ult WHERE pos = 1`
       )
       .all();
     const seen = new Set();

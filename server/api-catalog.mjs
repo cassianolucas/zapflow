@@ -1,11 +1,12 @@
 // Biblioteca universal de APIs públicas reais do Brasil & Mundo (sem custo de chave) + DataJud CNJ oficial + Webhook custom
+import { DATA_DIR } from './pastas.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { EXTRA_API_CATALOG, EXTRA_API_META } from './api-catalog-extra.mjs';
 
 const __catalogDir = path.dirname(fileURLToPath(import.meta.url));
-const AUDIT_REPORT_FILE = path.resolve(__catalogDir, '..', 'data', 'api-audit-report.json');
+const AUDIT_REPORT_FILE = path.join(DATA_DIR, 'api-audit-report.json');
 let _catalogAuditMemo = { mtimeMs: 0, byId: new Map(), checkedAt: null, summary: null };
 
 export function getPublicApiAuditSummary() {

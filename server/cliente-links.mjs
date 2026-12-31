@@ -6,7 +6,8 @@
 //   Em localhost o cliente responde pelo WhatsApp (APROVO / AJUSTE, ACEITO / RECUSO, nota).
 import crypto from 'node:crypto';
 import { db, uid, unidadeAtualId } from './db.mjs';
-import { redeDb } from './rede.mjs';
+import { USA_POSTGRES } from './banco.mjs';
+import { redeDb, sistemaDb } from './rede.mjs';
 import { getTrackingConfig } from './tracking.mjs';
 import { sendWhatsAppTextUnified } from './whatsapp-dispatcher.mjs';
 
@@ -40,7 +41,10 @@ export function criarLink({ tipo, refId, clienteId }) {
 /** { unidadeId, tipo, refId, clienteId, usado, expirado } ou null. */
 export function lerLink(token) {
   if (!token || String(token).length < 30 || String(token).length > 80) return null;
-  const r = redeDb.prepare('SELECT * FROM rede_links_cliente WHERE token_hash = ?').get(hash(token));
+  // A página pública chega sem organização: é o token (32 bytes) que diz de qual unidade é.
+  const r = sistemaDb
+    .prepare(`SELECT l.* FROM rede_links_cliente l JOIN tenants t ON t.id = ${USA_POSTGRES ? 'l.tenant_id' : "'local'"} WHERE l.token_hash = ? AND t.status = 'ativo'`)
+    .get(hash(token));
   if (!r) return null;
   return { unidadeId: r.unidade_id, tipo: r.tipo, refId: r.ref_id, clienteId: r.cliente_id, usado: Boolean(r.usado_em), expirado: r.expira_em < new Date().toISOString() };
 }

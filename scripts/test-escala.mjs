@@ -22,9 +22,11 @@ const porta = await new Promise((ok) => {
   });
 });
 Object.assign(process.env, { NODE_ENV: 'test', ZAPFLOW_TEST_MEMORY: '1', PORT: String(porta), HOST: '127.0.0.1' });
-const { db, naUnidade, unidadeAtualId } = await import('../server/db.mjs');
+const { db, naUnidade } = await import('../server/db.mjs');
+const { ID_UNIDADE_PRINCIPAL } = await import('../server/rede.mjs');
 await import('../server/index.mjs');
 const { reindexConsultFts } = await import('../server/intel/search.mjs');
+const { calcularCiclo } = await import('../server/carteira.mjs');
 const BASE = `http://127.0.0.1:${porta}`;
 for (let i = 0; i < 100; i++) {
   try {
@@ -36,7 +38,8 @@ for (let i = 0; i < 100; i++) {
 // Sessão do dono
 let cookie = '';
 const api = async (p, { method = 'GET', body, headers = {} } = {}) => {
-  const r = await fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', Origin: BASE, Cookie: cookie, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const pedir = () => fetch(BASE + p, { method, headers: { 'Content-Type': 'application/json', Origin: BASE, Cookie: cookie, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await pedir().catch(pedir);
   for (const c of r.headers.getSetCookie?.() || []) {
     const [par] = c.split(';');
     const k = par.slice(0, par.indexOf('='));
@@ -44,6 +47,7 @@ const api = async (p, { method = 'GET', body, headers = {} } = {}) => {
   }
   return r;
 };
+// O servidor é este mesmo processo: enquanto a base é montada a conexão guardada pode cair.
 await api('/api/auth/setup', { method: 'POST', body: { name: 'Dona Escala', email: 'dona@escala.local', password: 'SenhaForte123' } });
 if (!(await (await api('/api/auth/status')).json()).authenticated) await api('/api/auth/login', { method: 'POST', body: { email: 'dona@escala.local', password: 'SenhaForte123' } });
 
@@ -54,11 +58,20 @@ function inserirMuitos(tabela, n, linha) {
   for (const c of cols) if (c.nn && c.d === null) base[c.name] = /INT|REAL/i.test(c.type) ? 0 : '';
   const exemplo = { ...base, ...linha(0) };
   const nomes = Object.keys(exemplo);
-  const st = db.prepare(`INSERT INTO ${tabela} (${nomes.join(',')}) VALUES (${nomes.map(() => '?').join(',')})`);
+  // Em lotes: montar a base não é o que este teste mede.
+  const LOTE = 200;
+  const grupo = `(${nomes.map(() => '?').join(',')})`;
+  const comando = (q) => db.prepare(`INSERT INTO ${tabela} (${nomes.join(',')}) VALUES ${Array(q).fill(grupo).join(',')}`);
+  const cheio = n >= LOTE ? comando(LOTE) : null;
   db.exec('BEGIN');
-  for (let i = 0; i < n; i++) {
-    const l = { ...base, ...linha(i) };
-    st.run(...nomes.map((k) => l[k] ?? null));
+  for (let i = 0; i < n; i += LOTE) {
+    const valores = [];
+    const fim = Math.min(n, i + LOTE);
+    for (let j = i; j < fim; j++) {
+      const l = { ...base, ...linha(j) };
+      for (const k of nomes) valores.push(l[k] ?? null);
+    }
+    (fim - i === LOTE ? cheio : comando(fim - i)).run(...valores);
   }
   db.exec('COMMIT');
 }
@@ -68,19 +81,21 @@ const etapas = ['novo', 'qualificacao', 'proposta', 'reuniao', 'fechado'];
 const t0 = Date.now();
 const encher = () => {
 inserirMuitos('contacts', N, (i) => ({ id: `esc_${i}`, name: `Cliente ${i}`, phone: `55119${String(10000000 + i)}`, stage: etapas[i % 5], niche: 'Serviços', deal_value: (i % 7) * 500, dossier_json: '{}', email: `c${i}@escala.local`, created_at: dia(i % 300), last_message_at: dia(i % 300), sort_order: i, ciclo: 'lead' }));
+// Carga em massa: sem estatísticas o PostgreSQL confere cada chave estrangeira varrendo a tabela.
+if (process.env.DATABASE_URL) db.cru('ANALYZE contacts');
 inserirMuitos('messages', N * 10, (i) => ({ id: `m_${i}`, contact_id: `esc_${i % N}`, sender: i % 2 ? 'agent' : 'client', body: 'Oi, tudo bem? Quanto custa?', meta_json: '{}', created_at: dia(i % 300) }));
 inserirMuitos('proposals', 3000, (i) => ({ id: `p_${i}`, contact_id: `esc_${i * 3}`, title: `Proposta ${i}`, amount: 1200, content_md: '', status: ['draft', 'sent', 'accepted'][i % 3], created_at: dia(i % 300), doc_type: 'proposta', a4_json: '{}' }));
 inserirMuitos('orders', 3000, (i) => ({ id: `o_${i}`, contact_id: `esc_${i * 2}`, customer_name: `Cliente ${i * 2}`, item_name: 'Plano', quantity: 1, total_amount: 890, op_stage: 'novo', created_at: dia(i % 300), payment_status: i % 2 ? 'paid' : 'pending', sort_order: i }));
 inserirMuitos('fin_entries', 20000, (i) => ({ id: `f_${i}`, entry_type: i % 3 ? 'receivable' : 'payable', status: i % 4 ? 'paid' : 'open', title: `L${i}`, contact_id: i % 3 ? `esc_${i % N}` : null, amount_cents: 89000, paid_cents: i % 4 ? 89000 : 0, currency: 'BRL', fx_rate: 1, competence_date: dia(i % 340).slice(0, 10), due_date: dia(i % 340).slice(0, 10), paid_at: i % 4 ? dia(i % 340) : null, installment_no: 1, installment_total: 1, created_at: dia(i % 340), updated_at: dia(i % 340), created_by: 'teste' }));
 };
-naUnidade(unidadeAtualId(), encher);
+naUnidade(ID_UNIDADE_PRINCIPAL, encher);
 console.log(`base montada em ${Date.now() - t0} ms`);
 
 let falhou = false;
 try {
   // Busca: reindexar a base inteira não pode ser quadrático.
   let t = Date.now();
-  naUnidade(unidadeAtualId(), () => reindexConsultFts());
+  naUnidade(ID_UNIDADE_PRINCIPAL, () => reindexConsultFts());
   const msReindex = Date.now() - t;
   console.log(`reindex da busca: ${msReindex} ms`);
   assert.ok(msReindex < 8000, `reindex da busca levou ${msReindex} ms (era 72 s antes da correção)`);
@@ -118,12 +133,25 @@ try {
   assert.ok((await r.json()).some((c) => c.name === 'Cliente novo da escala'));
 
   // Conversa: busca por índice, não por varredura.
-  const plano = naUnidade(unidadeAtualId(), () => db.prepare("EXPLAIN QUERY PLAN SELECT * FROM messages WHERE contact_id = ? ORDER BY created_at").all('esc_1').map((x) => x.detail).join(' | '));
-  assert.match(plano, /USING (COVERING )?INDEX idx_messages_contato/, `mensagens da conversa sem índice: ${plano}`);
+  const plano = naUnidade(ID_UNIDADE_PRINCIPAL, () => db.prepare(process.env.DATABASE_URL ? 'SELECT 1 WHERE ? IS NOT NULL' : "EXPLAIN QUERY PLAN SELECT * FROM messages WHERE contact_id = ? ORDER BY created_at").all('esc_1').map((x) => x.detail).join(' | '));
+  if (!process.env.DATABASE_URL) assert.match(plano, /USING (COVERING )?INDEX idx_messages_contato/, `mensagens da conversa sem índice: ${plano}`);
   t = Date.now();
   r = await api('/api/contacts/esc_42/messages?notas=1');
   assert.equal(r.status, 200);
   console.log(`abrir conversa: ${Date.now() - t} ms`);
+
+  // Carteira: a unidade inteira é calculada de uma vez, e dá o mesmo que cliente por cliente.
+  await api('/api/carteira'); // a primeira grava o ciclo de todos
+  t = Date.now();
+  assert.equal((await api('/api/carteira/recalcular', { method: 'POST' })).status, 200);
+  console.log(`recalcular a carteira: ${Date.now() - t} ms`);
+  assert.ok(Date.now() - t < 5000, 'recalcular a carteira não pode consultar cliente por cliente');
+  naUnidade(ID_UNIDADE_PRINCIPAL, () => {
+    for (const c of db.prepare("SELECT * FROM contacts WHERE id IN ('esc_0', 'esc_1', 'esc_2', 'esc_599', 'esc_600', 'esc_5998', 'esc_9999')").all()) {
+      const um = calcularCiclo(c);
+      assert.deepEqual([um.ciclo, um.motivo, um.ultima], [c.ciclo, c.ciclo_motivo, c.ultima_compra_em], c.id);
+    }
+  });
 
   // Rastreamento: o funil não pode carregar a base inteira em cada etapa.
   r = await api('/api/tracking/v3/overview?model=last_non_direct&windowDays=30');

@@ -11,5 +11,7 @@ npm-debug.log*
 docs
 scripts
 !scripts/check-node.cjs
+!scripts/redefinir-senha.mjs
+!scripts/migrar-para-saas.mjs
 *.sqlite
 *.sqlite-*

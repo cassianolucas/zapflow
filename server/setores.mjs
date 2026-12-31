@@ -99,10 +99,9 @@ function conversasAbertas() {
       `SELECT c.id, c.name, c.atendente_id, c.atendente_nome, c.setor_id, c.finalizada_em, m.sender, m.body, m.created_at,
               (SELECT MAX(created_at) FROM messages WHERE contact_id = c.id AND sender = 'client') ult_cliente
        FROM contacts c
-       JOIN (SELECT contact_id, MAX(created_at) ult FROM messages GROUP BY contact_id) x ON x.contact_id = c.id
-       JOIN messages m ON m.contact_id = c.id AND m.created_at = x.ult
-       WHERE x.ult >= ?
-       GROUP BY c.id`
+       JOIN (SELECT contact_id, sender, body, created_at, RANK() OVER (PARTITION BY contact_id ORDER BY created_at DESC) AS pos FROM messages) m ON m.contact_id = c.id
+       WHERE m.pos = 1 AND m.created_at >= ?
+       GROUP BY c.id, c.name, c.atendente_id, c.atendente_nome, c.setor_id, c.finalizada_em, m.sender, m.body, m.created_at`
     )
     .all(desde)
     .filter((c) => c.ult_cliente && (!c.finalizada_em || c.ult_cliente > c.finalizada_em));
