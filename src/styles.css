@@ -23776,17 +23776,27 @@ button.org-item:hover, button.org-item:focus-visible { border-color: currentColo
 .org-item.is-convite { flex-wrap: wrap; }
 
 /* Organizações (administração da plataforma) */
-.pg-tabela.is-organizacoes .pg-linha { grid-template-columns: minmax(200px, 1fr) 84px 84px 96px 140px 90px 216px; }
-.pg-tabela.is-organizacoes .pg-linha > [data-rotulo] { font-variant-numeric: tabular-nums; }
-.plat-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; }
+.pg-tabela.is-organizacoes .pg-linha { grid-template-columns: minmax(180px, 1fr) 110px 76px 76px 90px 136px 84px 212px; }
+.pg-tabela.is-planos .pg-linha { grid-template-columns: minmax(160px, 1fr) 140px 100px 100px 110px 216px; }
+.plat-nova { margin-left: auto; }
+.plat-preco { display: block; font-size: 12px; color: var(--tinta-3); overflow: hidden; text-overflow: ellipsis; }
+.plat-atualizar { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; cursor: pointer; }
+.plat-atualizar small { display: block; margin-top: 2px; color: var(--tinta-3); }
+.plat-acesso { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 14px; }
+.plat-acesso dt { color: var(--tinta-3); }
+.plat-acesso dd { margin: 0; overflow-wrap: anywhere; user-select: all; }
+.pg-linha > [data-rotulo] { font-variant-numeric: tabular-nums; }
+.plat-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.plat-campos.is-tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) { .plat-campos, .plat-campos.is-tres { grid-template-columns: minmax(0, 1fr); } }
 .plat-historico { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 13.5px; }
 .plat-historico li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; }
 .plat-historico time { color: var(--tinta-3); font-variant-numeric: tabular-nums; }
 .plat-historico small { display: block; color: var(--tinta-3); overflow-wrap: anywhere; }
 @media (max-width: 1080px) {
-  .pg-tabela.is-organizacoes .pg-linha { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 14px; }
-  .pg-tabela.is-organizacoes .pg-linha.is-cabeca { display: none; }
-  .pg-tabela.is-organizacoes .pg-linha > * { grid-column: 1; grid-row: auto; }
-  .pg-tabela.is-organizacoes .pg-linha > [data-rotulo]::before { content: attr(data-rotulo) ': '; color: var(--tinta-3); }
-  .pg-tabela.is-organizacoes .pg-acoes { justify-content: flex-start; margin-left: -12px; }
+  .pg-tabela:is(.is-organizacoes, .is-planos) .pg-linha { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 14px; }
+  .pg-tabela:is(.is-organizacoes, .is-planos) .pg-linha.is-cabeca { display: none; }
+  .pg-tabela:is(.is-organizacoes, .is-planos) .pg-linha > * { grid-column: 1; grid-row: auto; }
+  .pg-tabela:is(.is-organizacoes, .is-planos) .pg-linha > [data-rotulo]::before { content: attr(data-rotulo) ': '; color: var(--tinta-3); }
+  .pg-tabela:is(.is-organizacoes, .is-planos) .pg-acoes { justify-content: flex-start; margin-left: -12px; }
 }

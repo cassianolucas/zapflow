@@ -16,7 +16,7 @@ export const COLUNAS = { unidade: ['tenant_id', 'unidade_id'], tenant: ['tenant_
 const PARAMETRO = { tenant_id: P_TENANT, unidade_id: P_UNIDADE };
 
 // Tabelas de identidade: não pertencem a um tenant só, então têm regra própria.
-export const GLOBAIS = new Set(['tenants', 'auth_users', 'auth_sessions', 'auth_audit_log', 'plataforma_admins', 'plataforma_auditoria']);
+export const GLOBAIS = new Set(['tenants', 'auth_users', 'auth_sessions', 'auth_audit_log', 'plataforma_admins', 'plataforma_auditoria', 'plataforma_planos']);
 // Catálogo do próprio PostgreSQL (sem dado de cliente) e a visão com o nome das tabelas.
 const DE_CATALOGO = /^(sqlite_master|pg_\w+|pragma_table_info|unnest|generate_series)$/i;
 const ESQUEMAS_DE_CATALOGO = new Set(['information_schema', 'pg_catalog']);

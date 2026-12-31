@@ -46,6 +46,8 @@ export const DDL_LOGIN = `
 export const COLUNAS_LOGIN = [
   'ALTER TABLE auth_users ADD COLUMN dono INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE auth_users ADD COLUMN ativo INTEGER NOT NULL DEFAULT 1',
+  // Senha provisória: a pessoa só entra depois de trocar.
+  'ALTER TABLE auth_users ADD COLUMN trocar_senha INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE auth_sessions ADD COLUMN tenant_id TEXT',
   'ALTER TABLE auth_audit_log ADD COLUMN tenant_id TEXT',
 ];
@@ -99,6 +101,17 @@ const DDL_PLATAFORMA = `
     created_at TEXT NOT NULL
   );
   CREATE INDEX IF NOT EXISTS idx_plataforma_auditoria_data ON plataforma_auditoria(created_at);
+  -- usuarios e unidades: o máximo; nulo é sem limite. O preço é só informativo.
+  CREATE TABLE IF NOT EXISTS plataforma_planos (
+    id TEXT PRIMARY KEY,
+    nome TEXT NOT NULL,
+    preco_centavos INTEGER,
+    usuarios INTEGER,
+    unidades INTEGER,
+    ativo INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
 `;
 
 export const DDL_REDE = `
@@ -181,6 +194,10 @@ export function prepararBase() {
   }
   sistema.exec(DDL_TENANTS);
   sistema.exec(DDL_PLATAFORMA);
+  sistema.cru('ALTER TABLE tenants ADD COLUMN IF NOT EXISTS plano_id TEXT REFERENCES plataforma_planos(id)');
+  // Preço e limites de quando a organização entrou no plano, em JSON. Editar o plano não mexe aqui.
+  sistema.cru('ALTER TABLE tenants ADD COLUMN IF NOT EXISTS plano_contratado TEXT');
+  sistema.exec('CREATE INDEX IF NOT EXISTS idx_tenants_plano ON tenants(plano_id)');
   sistema.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_padrao ON tenants(padrao) WHERE padrao = 1');
   // O tenant da sessão precisa ser um vínculo que existe: sair do tenant derruba a escolha.
   sistema.cru(`DO $$ BEGIN

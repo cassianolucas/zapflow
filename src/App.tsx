@@ -115,6 +115,7 @@ import { telefoneCasaComBusca } from './lib/busca-telefone';
 import { MODO_PADRAO, criarTrava, depoisDeEnviar, trocarConversa, type ModoEnvio, type Rascunhos } from './lib/rascunhos';
 import { MeuPerfil } from './components/MeuPerfil';
 import { OrganizacoesPlataforma } from './components/OrganizacoesPlataforma';
+import { TrocaSenhaProvisoria } from './components/TrocaSenhaProvisoria';
 import { FaixaVerComo } from './components/FaixaVerComo';
 import { Avatar } from './components/ui/Kit';
 
@@ -329,6 +330,7 @@ export default function App() {
   // Administração da plataforma (SaaS): papel à parte, dado no servidor.
   const [adminPlataforma, setAdminPlataforma] = useState(false);
   const [verOrganizacoes, setVerOrganizacoes] = useState(false);
+  const [senhaProvisoria, setSenhaProvisoria] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingStart, setOnboardingStart] = useState<'perfil' | 'whatsapp'>('perfil');
   const [data, setData] = useState<BootstrapData | null>(null);
@@ -1116,6 +1118,7 @@ export default function App() {
         setCadastroAberto(Boolean(st.cadastroAberto));
         setFaltaOrganizacao(faltaEscolher(st));
         setAdminPlataforma(Boolean(st.plataforma));
+        setSenhaProvisoria(Boolean(st.trocarSenha));
         // Conta nova que ainda não terminou os primeiros passos vê a primeira conta; quem atualizou
         // vê as novidades. As duas são tela inteira antes do painel.
         const verPrimeiraConta = new URLSearchParams(window.location.search).get('preview') === 'primeira-conta';
@@ -1135,10 +1138,10 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (authUser && !faltaOrganizacao) {
+    if (authUser && !faltaOrganizacao && !senhaProvisoria) {
       loadBootstrap();
     }
-  }, [authUser, faltaOrganizacao]);
+  }, [authUser, faltaOrganizacao, senhaProvisoria]);
 
   const handleLogout = async () => {
     try {
@@ -1148,6 +1151,7 @@ export default function App() {
     setEntradaCru(null);
     setAdminPlataforma(false);
     setVerOrganizacoes(false);
+    setSenhaProvisoria(false);
     setAuthUser(null);
     setData(null);
   };
@@ -1551,6 +1555,10 @@ export default function App() {
     return <AuthGate preview initialized={false} onAuthenticated={() => window.location.assign('/')} />;
   }
 
+  if (authUser && senhaProvisoria) {
+    return <TrocaSenhaProvisoria nome={authUser.name || ''} onSair={handleLogout} />;
+  }
+
   const abrirOrganizacoes = adminPlataforma ? () => { setPerfilAberto(false); setVerOrganizacoes(true); } : undefined;
   if (authUser && adminPlataforma && verOrganizacoes) {
     return (
@@ -1574,6 +1582,7 @@ export default function App() {
           const st = await fetch('/api/auth/status').then((r) => r.json()).catch(() => ({}));
           setFaltaOrganizacao(faltaEscolher(st));
           setAdminPlataforma(Boolean(st.plataforma));
+          setSenhaProvisoria(Boolean(st.trocarSenha));
           setAuthInitialized(true);
           pedirBoasVindas(u.name || '');
           setAuthUser(u);

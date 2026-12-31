@@ -66,7 +66,7 @@ DATABASE_URL=postgres://faluzap:senha@host:5432/faluzap npm start
 
 A pasta de dados continua necessária: guarda mídia, sessões do WhatsApp e a chave que cifra as credenciais. **Sem a chave (`.secret.key`), as credenciais no banco não abrem.** Faça backup dos dois.
 
-### Suspender e limitar
+### Administrar organizações e planos
 
 Quem administra a plataforma faz isso na página **Organizações** (Meu perfil → Organizações da plataforma). O papel é separado do de administrador de uma organização, e só o servidor o concede. A conta precisa existir antes:
 
@@ -78,8 +78,10 @@ npm run admin-plataforma                                   # lista
 
 A página mostra nome, e-mail dos administradores, contagens, situação e limites. Não mostra dado de cliente, e o papel não abre organização de ninguém. Tudo o que é feito ali fica em `plataforma_auditoria`.
 
+- **Nova organização** funciona com o cadastro público fechado. Conta nova recebe uma senha provisória, mostrada uma única vez e nunca gravada em texto; até trocá-la, a pessoa não acessa mais nada. Se a senha se perder antes disso, use `scripts/redefinir-senha.mjs`. Quem já tem conta recebe um convite e mantém a própria senha. O sistema não envia e-mail.
+- **Planos** têm nome, preço (só informativo, não há cobrança) e limites. Cada organização guarda o preço e os limites de quando entrou (`tenants.plano_contratado`): editar o plano só vale para quem entrar depois. Para passar uma organização às condições novas, marque isso em **Plano**, na linha dela. Arquivar tira da lista de escolha, sem afetar quem já o usa. Organização criada pelo cadastro público nasce sem plano, ou seja, sem limite.
 - **Suspender** barra login, API e webhooks e desconecta o WhatsApp por QR na hora. Reativar religa sozinho os números que tinham sessão salva. A organização da instalação (`padrao = 1`) não pode ser suspensa. Mudar `tenants.status` direto no banco não desconecta o WhatsApp até o servidor reiniciar: use a página.
-- **Limites** ficam em `tenant_settings`, chave `limites`, por exemplo `{"usuarios": 10, "unidades": 3}`. Passou do limite, a API responde 402. É o ponto de encaixe para planos e cobrança, que ainda não existem.
+- **Exceções** ao plano, para uma organização só, ficam em `tenant_settings`, chave `limites`, por exemplo `{"usuarios": 10, "unidades": 3}`. Passou do limite, a API responde 402.
 
 ## Migrar uma instalação em SQLite
 
@@ -124,6 +126,7 @@ O `test:pg` sobe um PostgreSQL próprio. Para usar outro, defina `ZAPFLOW_PG_TES
 | 403 sem organização; exportação; webhook; WhatsApp; `tenant_id` falso; cadastro; convite; troca | `test-tenant-acesso` |
 | Jobs; RLS; chaves; `tenant_id` obrigatório; helpers | `test-tenant-banco` |
 | Admin da plataforma: quem entra, o que vê, suspensão e limites | `test-tenant-plataforma` |
+| Planos, exceções, organização nova e senha provisória | `test-tenant-planos` |
 | Todo SQL do servidor aceito e com escopo | `test-tenant-sql` |
 | Migração de ponta a ponta | `test-migracao-saas` |
 

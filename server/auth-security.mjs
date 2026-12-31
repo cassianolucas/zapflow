@@ -101,7 +101,7 @@ function clearSessionCookie(req, res) {
 }
 
 /** Nome do operador e perfil da empresa digitados no primeiro acesso. Roda na unidade inicial do tenant. */
-function gravarPerfilInicial({ name, email, companyProfile }) {
+export function gravarPerfilInicial({ name, email, companyProfile }) {
   const now = new Date().toISOString();
   // Sync operator profile in system_config
   const sysCfg = getSetting('system_config', {}) || {};
@@ -219,7 +219,7 @@ export function getSessionUser(req) {
   const nowIso = new Date().toISOString();
   const row = sistemaDb
     .prepare(
-      `SELECT s.id as session_id, s.expires_at, s.tenant_id, u.id, u.name, u.email, u.role
+      `SELECT s.id as session_id, s.expires_at, s.tenant_id, u.id, u.name, u.email, u.role, u.trocar_senha
        FROM auth_sessions s
        JOIN auth_users u ON u.id = s.user_id
        WHERE s.token_hash = ? AND s.expires_at > ? AND u.ativo = 1`
@@ -234,6 +234,7 @@ export function getSessionUser(req) {
     role: row.role,
     sessionId: row.session_id,
     tenantId: row.tenant_id || null,
+    trocarSenha: Boolean(row.trocar_senha),
   };
 }
 
@@ -454,6 +455,14 @@ const PUBLIC_API_PATHS = new Set([
   '/api/integrations/google-calendar/callback',
 ]);
 
+/** Com senha provisória, a sessão só serve para trocá-la. */
+function precisaTrocarSenha(user, res) {
+  if (!user.trocarSenha) return false;
+  res.status(403).json({ error: 'Troque a senha provisória para continuar.', code: 'TROCAR_SENHA' });
+  return true;
+}
+const COM_SENHA_PROVISORIA = /^\/(status|login|logout|logout-all|change-password)\/?$/i;
+
 export function requireAuthMiddleware(req, res, next) {
   // As rotas do Express não diferenciam maiúsculas: /API/bootstrap cai em /api/bootstrap.
   // O filtro precisa enxergar o caminho do mesmo jeito, senão /API/... passa sem login.
@@ -487,6 +496,8 @@ export function requireAuthMiddleware(req, res, next) {
         return res.status(403).json({ error: 'Origem da requisição bloqueada por proteção CSRF.' });
       }
     }
+
+    if (precisaTrocarSenha(user, res)) return;
 
     // 4) Organização: sai da sessão e do vínculo gravado no banco, nunca do que o navegador mandou.
     if (USA_POSTGRES) {
@@ -527,6 +538,7 @@ export function exigirPlataforma(req, res, next) {
       const origin = req.headers.origin;
       if (origin && !isAllowedOrigin(origin, req)) return res.status(403).json({ error: 'Origem da requisição bloqueada por proteção CSRF.' });
     }
+    if (precisaTrocarSenha(user, res)) return;
     req.authUser = user;
     return next();
   });
@@ -549,6 +561,7 @@ export function registerAuthRoutes(app) {
       const user = getSessionUser(req);
       if (user) req.authUser = user;
     }
+    if (req.authUser && !COM_SENHA_PROVISORIA.test(req.path) && precisaTrocarSenha(req.authUser, res)) return;
     next();
   });
 
@@ -573,6 +586,7 @@ export function registerAuthRoutes(app) {
       user: user ? { id: user.id, name: user.name, email: user.email, role: user.role, dono: USA_POSTGRES ? organizacoes.atual?.papel === 'admin' : ehDono(user) } : null,
       multiTenant: USA_POSTGRES,
       cadastroAberto: CADASTRO_ABERTO,
+      trocarSenha: Boolean(user?.trocarSenha),
       plataforma: Boolean(user && ehAdminDaPlataforma(user.id)),
       ...(organizacoes || {}),
       security: {
@@ -790,8 +804,9 @@ export function registerAuthRoutes(app) {
     if (!conferirSenhaDaPessoa(req, res, currentPassword, user?.password_hash, 'Senha atual incorreta.')) return;
     const pwdErr = validatePasswordStrength(newPassword);
     if (pwdErr) return res.status(400).json({ error: pwdErr });
+    if (user.trocar_senha && verifyPassword(newPassword, user.password_hash)) return res.status(400).json({ error: 'Escolha uma senha diferente da provisória.' });
 
-    sistemaDb.prepare('UPDATE auth_users SET password_hash = ?, updated_at = ? WHERE id = ?').run(
+    sistemaDb.prepare('UPDATE auth_users SET password_hash = ?, trocar_senha = 0, updated_at = ? WHERE id = ?').run(
       hashPassword(newPassword),
       new Date().toISOString(),
       user.id

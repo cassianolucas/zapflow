@@ -28,7 +28,7 @@ await caso('esquema: um schema só; tenant_id obrigatório, na frente das chaves
   assert.deepEqual(esquemas, ['public']);
   const tabelas = await banco.tabelas();
   const colunas = await banco.colunas();
-  const GLOBAIS = { tenants: 'id', auth_users: null, auth_sessions: 'tenant_id', auth_audit_log: 'tenant_id', plataforma_admins: null, plataforma_auditoria: null };
+  const GLOBAIS = { tenants: 'id', auth_users: null, auth_sessions: 'tenant_id', auth_audit_log: 'tenant_id', plataforma_admins: null, plataforma_auditoria: null, plataforma_planos: null };
   assert.ok(tabelas.length > 100);
   for (const x of tabelas) {
     assert.ok(x.rls && x.forcado, `${x.tabela} sem RLS forçado`);

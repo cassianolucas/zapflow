@@ -77,7 +77,7 @@ if (again !== password) {
 }
 
 const now = new Date().toISOString();
-sistemaDb.prepare('UPDATE auth_users SET password_hash = ?, updated_at = ? WHERE id = ?').run(hashPassword(password), now, user.id);
+sistemaDb.prepare('UPDATE auth_users SET password_hash = ?, trocar_senha = 0, updated_at = ? WHERE id = ?').run(hashPassword(password), now, user.id);
 const { changes } = sistemaDb.prepare('DELETE FROM auth_sessions WHERE user_id = ?').run(user.id);
 sistemaDb.prepare('INSERT INTO auth_audit_log (id, event, email, ip, user_agent, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
   uid('aud'),

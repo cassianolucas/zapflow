@@ -59,7 +59,7 @@ try {
   let r = await a(L);
   assert.equal(r.status, 200, r.text);
   const org = (x, id = TB) => x.json.organizacoes.find((o) => o.id === id);
-  assert.deepEqual(Object.keys(org(r)).sort(), ['admins', 'criadaEm', 'id', 'limites', 'nome', 'padrao', 'situacao', 'slug', 'ultimoAcesso', 'unidades', 'usuarios']);
+  assert.deepEqual(Object.keys(org(r)).sort(), ['admins', 'criadaEm', 'excecoes', 'id', 'limites', 'nome', 'padrao', 'plano', 'situacao', 'slug', 'ultimoAcesso', 'unidades', 'usuarios']);
   assert.equal(org(r).usuarios, 1);
   assert.equal(org(r).unidades, 1);
   assert.equal(org(r).admins[0].email, 'bruna@b.local');

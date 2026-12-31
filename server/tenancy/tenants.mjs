@@ -143,8 +143,9 @@ function slugLivre(nome) {
 /**
  * Onboarding, numa transação só: pessoa (se for nova), tenant, vínculo de administrador,
  * empresa e unidade inicial. Os dados iniciais da unidade entram na primeira abertura.
+ * `convidar`: quem já tem conta só passa a administrar depois de aceitar. `pessoa.provisoria`: troca a senha ao entrar.
  */
-export function criarOrganizacao({ nome, segmento = '', userId = null, pessoa = null }) {
+export function criarOrganizacao({ nome, segmento = '', userId = null, pessoa = null, convidar = false, plano = null }) {
   if (!USA_POSTGRES) throw new ErroDeTenant('Várias organizações só com PostgreSQL (DATABASE_URL).', 400, 'SO_POSTGRES');
   const t = agora();
   const tenantId = uid('ten');
@@ -153,11 +154,11 @@ export function criarOrganizacao({ nome, segmento = '', userId = null, pessoa = 
     if (!dono) {
       dono = uid('usr');
       sistemaDb
-        .prepare("INSERT INTO auth_users (id, name, email, role, password_hash, dono, ativo, created_at, updated_at) VALUES (?, ?, ?, 'admin', ?, 0, 1, ?, ?)")
-        .run(dono, pessoa.nome, pessoa.email, pessoa.hash, t, t);
+        .prepare("INSERT INTO auth_users (id, name, email, role, password_hash, dono, ativo, trocar_senha, created_at, updated_at) VALUES (?, ?, ?, 'admin', ?, 0, 1, ?, ?, ?)")
+        .run(dono, pessoa.nome, pessoa.email, pessoa.hash, pessoa.provisoria ? 1 : 0, t, t);
     }
-    sistemaDb.prepare("INSERT INTO tenants (id, name, slug, status, padrao, created_at, updated_at) VALUES (?, ?, ?, 'ativo', 0, ?, ?)").run(tenantId, nome, slugLivre(nome), t, t);
-    sistemaDb.prepare("INSERT INTO tenant_users (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'admin', 'ativo', ?)").run(tenantId, dono, t);
+    sistemaDb.prepare("INSERT INTO tenants (id, name, slug, status, padrao, plano_id, plano_contratado, created_at, updated_at) VALUES (?, ?, ?, 'ativo', 0, ?, ?, ?, ?)").run(tenantId, nome, slugLivre(nome), plano?.id || null, plano?.contratado || null, t, t);
+    sistemaDb.prepare("INSERT INTO tenant_users (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'admin', ?, ?)").run(tenantId, dono, convidar ? 'convidado' : 'ativo', t);
     const comTenant = {
       prepare: (sql) => {
         const st = sistemaDb.prepare(sql.replace(/^INSERT INTO (\w+) \(/, 'INSERT INTO $1 (tenant_id, ').replace('VALUES (', 'VALUES (?, '));
@@ -201,11 +202,31 @@ const CONTAGEM = {
   unidades: () => redeDb.prepare("SELECT COUNT(*) n FROM rede_unidades WHERE status = 'ativa'").get().n,
 };
 
-/** Ponto único para os planos: tenant_settings.limites = { "usuarios": 10, "unidades": 3 }. Sem limite gravado, é livre. */
+export const RECURSOS = ['usuarios', 'unidades'];
+const numero = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+function lerJson(texto) {
+  try {
+    return JSON.parse(texto || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+/** O que vale: a exceção da organização, se houver; senão, o que ela contratou (tenants.plano_contratado). Nulo é sem limite. */
+export function somarLimites(contratadoJson, excecoesJson) {
+  const v = lerJson(excecoesJson);
+  const contratado = lerJson(contratadoJson);
+  const excecoes = Object.fromEntries(RECURSOS.map((r) => [r, numero(v[r])]));
+  return { excecoes, limites: Object.fromEntries(RECURSOS.map((r) => [r, excecoes[r] ?? numero(contratado[r])])) };
+}
+
+/** Ponto único dos limites: condições contratadas e exceções (tenant_settings.limites). Sem nenhum dos dois, é livre. */
 export function conferirLimite(recurso) {
   if (!USA_POSTGRES) return;
-  const max = Number(lerConfigDoTenant('limites', {})?.[recurso]);
-  if (!Number.isFinite(max)) return;
+  const contratado = sistemaDb.prepare('SELECT plano_contratado c FROM tenants WHERE id = ?').get(tenantAtualId())?.c;
+  const max = somarLimites(contratado, JSON.stringify(lerConfigDoTenant('limites', {}))).limites[recurso];
+  if (max === null) return;
   if (Number(CONTAGEM[recurso]()) >= max) throw new ErroDeTenant(`O plano desta organização permite até ${max} ${recurso}.`, 402, 'LIMITE_DO_PLANO');
 }
 
