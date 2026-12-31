@@ -68,8 +68,18 @@ A pasta de dados continua necessária: guarda mídia, sessões do WhatsApp e a c
 
 ### Suspender e limitar
 
-- `UPDATE tenants SET status = 'suspenso' WHERE id = '…'` barra login e webhooks na hora. Uma conexão de WhatsApp por QR já aberta só cai quando o servidor reinicia.
-- `tenant_settings`, chave `limites`, por exemplo `{"usuarios": 10, "unidades": 3}`. Passou do limite, a API responde 402. É o ponto de encaixe para planos e cobrança, que ainda não existem.
+Quem administra a plataforma faz isso na página **Organizações** (Meu perfil → Organizações da plataforma). O papel é separado do de administrador de uma organização, e só o servidor o concede. A conta precisa existir antes:
+
+```bash
+npm run admin-plataforma -- pessoa@exemplo.com             # dá o papel
+npm run admin-plataforma -- pessoa@exemplo.com --remover   # tira
+npm run admin-plataforma                                   # lista
+```
+
+A página mostra nome, e-mail dos administradores, contagens, situação e limites. Não mostra dado de cliente, e o papel não abre organização de ninguém. Tudo o que é feito ali fica em `plataforma_auditoria`.
+
+- **Suspender** barra login, API e webhooks e desconecta o WhatsApp por QR na hora. Reativar religa sozinho os números que tinham sessão salva. A organização da instalação (`padrao = 1`) não pode ser suspensa. Mudar `tenants.status` direto no banco não desconecta o WhatsApp até o servidor reiniciar: use a página.
+- **Limites** ficam em `tenant_settings`, chave `limites`, por exemplo `{"usuarios": 10, "unidades": 3}`. Passou do limite, a API responde 402. É o ponto de encaixe para planos e cobrança, que ainda não existem.
 
 ## Migrar uma instalação em SQLite
 
@@ -113,6 +123,7 @@ O `test:pg` sobe um PostgreSQL próprio. Para usar outro, defina `ZAPFLOW_PG_TES
 | Não ler, alterar nem apagar o que é de outra; ids iguais; busca, IA, memória, documentos, relatórios | `test-tenant-varredura` (chama todas as rotas como outra organização) e `test-tenant-banco` |
 | 403 sem organização; exportação; webhook; WhatsApp; `tenant_id` falso; cadastro; convite; troca | `test-tenant-acesso` |
 | Jobs; RLS; chaves; `tenant_id` obrigatório; helpers | `test-tenant-banco` |
+| Admin da plataforma: quem entra, o que vê, suspensão e limites | `test-tenant-plataforma` |
 | Todo SQL do servidor aceito e com escopo | `test-tenant-sql` |
 | Migração de ponta a ponta | `test-migracao-saas` |
 

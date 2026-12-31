@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AtSign, Bell, Camera, Eye, KeyRound, LogOut, Moon, Settings2, Sun, Trash2, X } from 'lucide-react';
+import { AtSign, Bell, Building2, Camera, Eye, KeyRound, LogOut, Moon, Settings2, Sun, Trash2, X } from 'lucide-react';
 import { Avatar } from './ui/Kit';
 import { IconeCargo } from './IconeCargo';
 import { carregarEu, useEu } from '../lib/rede';
@@ -55,6 +55,7 @@ export function MeuPerfil({
   tema,
   trocarTema,
   abrirConfiguracoes,
+  abrirOrganizacoes,
   sair,
   onToast,
 }: {
@@ -63,6 +64,8 @@ export function MeuPerfil({
   tema: 'light' | 'dark';
   trocarTema: () => void;
   abrirConfiguracoes?: () => void;
+  /** Só para quem administra a plataforma. */
+  abrirOrganizacoes?: () => void;
   sair: () => void;
   onToast: (m: string) => void;
 }) {
@@ -410,6 +413,11 @@ export function MeuPerfil({
             {(p.dono || (eu.permissoes?.especiais || []).includes('backup_unidade')) && <BackupUnidade />}
 
             <footer className="mp-pe">
+              {abrirOrganizacoes && (
+                <button className="pg-btn" type="button" onClick={abrirOrganizacoes}>
+                  <Building2 size={14} /> Organizações da plataforma
+                </button>
+              )}
               {p.dono && abrirConfiguracoes && (
                 <button className="pg-btn" type="button" onClick={abrirConfiguracoes}>
                   <Settings2 size={14} /> Configurações do sistema

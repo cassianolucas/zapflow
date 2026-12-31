@@ -82,6 +82,25 @@ export const DDL_TENANTS = `
   );
 `;
 
+// Quem administra a plataforma, e o que fez. Papel à parte: não dá acesso a dado de nenhuma organização.
+// Só o PostgreSQL tem; a instalação local tem uma organização só.
+const DDL_PLATAFORMA = `
+  CREATE TABLE IF NOT EXISTS plataforma_admins (
+    user_id TEXT PRIMARY KEY REFERENCES auth_users(id),
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS plataforma_auditoria (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    user_nome TEXT NOT NULL,
+    acao TEXT NOT NULL,
+    tenant_id TEXT REFERENCES tenants(id),
+    detalhe TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_plataforma_auditoria_data ON plataforma_auditoria(created_at);
+`;
+
 export const DDL_REDE = `
   CREATE TABLE IF NOT EXISTS rede_empresas (
     id TEXT PRIMARY KEY,
@@ -161,6 +180,7 @@ export function prepararBase() {
     }
   }
   sistema.exec(DDL_TENANTS);
+  sistema.exec(DDL_PLATAFORMA);
   sistema.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_tenants_padrao ON tenants(padrao) WHERE padrao = 1');
   // O tenant da sessão precisa ser um vínculo que existe: sair do tenant derruba a escolha.
   sistema.cru(`DO $$ BEGIN

@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { ErroDeTenant, db, getSetting, localDate, setSetting, uid, fecharBoot, naUnidade, comUnidade, unidadeAtualId, versaoDosContatos } from './db.mjs';
 import { escolherUnidadeMiddleware, manterUnidade, conferirAcessoAUnidade, ID_UNIDADE_PRINCIPAL, idsDasUnidadesAtivas, ehDono } from './rede.mjs';
 import { registerRedeRoutes } from './rede-routes.mjs';
+import { registerPlataformaRoutes } from './plataforma-routes.mjs';
 import { registerEquipeRoutes } from './equipe-routes.mjs';
 import { exigirPermissaoMiddleware, filtrarBootstrap, filtrarMetricas } from './permissoes.mjs';
 import { alcanceMiddleware, atendeFila, consultaLiberada, filtroClienteDasMetricas, motivoContraAcaoDaConsulta, semReais, veValores } from './alcance.mjs';
@@ -142,6 +143,7 @@ const captureTrackingBody = (req, _res, buffer) => {
 };
 app.use(manterUnidade(express.json({ limit: '10mb', verify: captureTrackingBody })));
 registerAuthRoutes(app);
+registerPlataformaRoutes(app);
 app.use(requireAuthMiddleware);
 // "Ver como": a requisição passa a ser da pessoa vista (só leitura). Antes da escolha da unidade.
 app.use(verComoMiddleware);

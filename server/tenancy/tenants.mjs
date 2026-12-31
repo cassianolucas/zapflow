@@ -36,6 +36,15 @@ export function tenantsDaPessoa(userId, { convites = false } = {}) {
     .all(userId, convites ? 1 : 0);
 }
 
+/** Nome das organizações suspensas da pessoa, para a tela explicar por que não abre. */
+export function tenantsSuspensosDaPessoa(userId) {
+  if (!USA_POSTGRES) return [];
+  return sistemaDb
+    .prepare("SELECT t.name AS nome FROM tenant_users m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.status = 'ativo' AND t.status = 'suspenso' ORDER BY t.name")
+    .all(userId)
+    .map((t) => t.nome);
+}
+
 /**
  * Tenant da sessão. Vale o que está gravado nela, se a pessoa ainda pertence a ele; com uma
  * organização só, é ela. Nunca vem de cabeçalho, corpo ou URL.

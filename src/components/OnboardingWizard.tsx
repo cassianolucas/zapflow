@@ -53,6 +53,8 @@ export function OnboardingWizard({ data, initialStep = 'perfil', onClose, onFini
 
   const [checklist, setChecklist] = useState({ whatsapp: false, ia: false, voz: true, checkout: false });
 
+  const [bancoLocal, setBancoLocal] = useState(false);
+
   const loadOnboarding = useCallback(async () => {
     const r = await fetch('/api/system/onboarding');
     const out = await r.json();
@@ -64,6 +66,7 @@ export function OnboardingWizard({ data, initialStep = 'perfil', onClose, onFini
         setDefaultNiche(out.config.defaultNiche || 'geral');
       }
       if (out.checklist) setChecklist(out.checklist);
+      setBancoLocal(Boolean(out.bancoLocal));
     }
   }, []);
 
@@ -204,7 +207,7 @@ export function OnboardingWizard({ data, initialStep = 'perfil', onClose, onFini
             <RingGauge percent={readyPercent} label={`${readyPercent}%`} color="var(--lima)" />
             <div>
               <strong>{readyCount} de 4 prontos</strong>
-              <span>Banco SQLite local ativo</span>
+              <span>{bancoLocal ? 'Banco SQLite local ativo' : 'Banco de dados ativo'}</span>
             </div>
           </div>
 
@@ -410,7 +413,7 @@ export function OnboardingWizard({ data, initialStep = 'perfil', onClose, onFini
             <section className="onb-stage">
               <p className="onb-kicker mono">TUDO PRONTO</p>
               <h1>Pronto para operar.</h1>
-              <p className="onb-sub">Banco local ativo em <code className="mono">data/crm.sqlite</code>. Tudo pode ser ajustado em Conexões.</p>
+              <p className="onb-sub">{bancoLocal && <>Banco local ativo em <code className="mono">data/crm.sqlite</code>. </>}Tudo pode ser ajustado em Conexões.</p>
               <ul className="onb-checklist">
                 {[
                   { key: 'whatsapp' as const, label: 'WhatsApp', ok: waReady, missing: 'sem WhatsApp, propostas ficam em rascunho até conectar', jump: 'whatsapp' as StepId },

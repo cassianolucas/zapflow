@@ -28,7 +28,7 @@ await caso('esquema: um schema só; tenant_id obrigatório, na frente das chaves
   assert.deepEqual(esquemas, ['public']);
   const tabelas = await banco.tabelas();
   const colunas = await banco.colunas();
-  const GLOBAIS = { tenants: 'id', auth_users: null, auth_sessions: 'tenant_id', auth_audit_log: 'tenant_id' };
+  const GLOBAIS = { tenants: 'id', auth_users: null, auth_sessions: 'tenant_id', auth_audit_log: 'tenant_id', plataforma_admins: null, plataforma_auditoria: null };
   assert.ok(tabelas.length > 100);
   for (const x of tabelas) {
     assert.ok(x.rls && x.forcado, `${x.tabela} sem RLS forçado`);
@@ -74,6 +74,7 @@ await caso('RLS: sem o filtro no SQL, o banco segura do mesmo jeito', () => {
     assert.deepEqual(db.cru('SELECT id FROM tenants').map((x) => x.id), [B.tenantId]);
     assert.deepEqual(db.cru('SELECT email FROM auth_users').map((x) => x.email), ['bia@b.local']);
     assert.equal(db.cru('SELECT 1 FROM auth_sessions').length, 0);
+    assert.throws(() => db.cru("INSERT INTO plataforma_admins (user_id, created_at) SELECT id, 'x' FROM auth_users LIMIT 1"), /row-level security/, 'uma organização não cria admin da plataforma');
   });
   // Nem o módulo de login enxerga tabela de negócio.
   assert.equal(BASE.sistema.cru('SELECT 1 FROM contacts').length, 0);

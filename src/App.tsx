@@ -114,6 +114,7 @@ import { carregarFotos } from './lib/fotos';
 import { telefoneCasaComBusca } from './lib/busca-telefone';
 import { MODO_PADRAO, criarTrava, depoisDeEnviar, trocarConversa, type ModoEnvio, type Rascunhos } from './lib/rascunhos';
 import { MeuPerfil } from './components/MeuPerfil';
+import { OrganizacoesPlataforma } from './components/OrganizacoesPlataforma';
 import { FaixaVerComo } from './components/FaixaVerComo';
 import { Avatar } from './components/ui/Kit';
 
@@ -325,6 +326,9 @@ export default function App() {
   // Modo SaaS: entrou, mas falta escolher a organização.
   const [faltaOrganizacao, setFaltaOrganizacao] = useState(false);
   const [cadastroAberto, setCadastroAberto] = useState(false);
+  // Administração da plataforma (SaaS): papel à parte, dado no servidor.
+  const [adminPlataforma, setAdminPlataforma] = useState(false);
+  const [verOrganizacoes, setVerOrganizacoes] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [onboardingStart, setOnboardingStart] = useState<'perfil' | 'whatsapp'>('perfil');
   const [data, setData] = useState<BootstrapData | null>(null);
@@ -1111,6 +1115,7 @@ export default function App() {
         setAuthInitialized(Boolean(st.initialized));
         setCadastroAberto(Boolean(st.cadastroAberto));
         setFaltaOrganizacao(faltaEscolher(st));
+        setAdminPlataforma(Boolean(st.plataforma));
         // Conta nova que ainda não terminou os primeiros passos vê a primeira conta; quem atualizou
         // vê as novidades. As duas são tela inteira antes do painel.
         const verPrimeiraConta = new URLSearchParams(window.location.search).get('preview') === 'primeira-conta';
@@ -1141,6 +1146,8 @@ export default function App() {
     } catch {}
     definirEntrada(null);
     setEntradaCru(null);
+    setAdminPlataforma(false);
+    setVerOrganizacoes(false);
     setAuthUser(null);
     setData(null);
   };
@@ -1544,8 +1551,18 @@ export default function App() {
     return <AuthGate preview initialized={false} onAuthenticated={() => window.location.assign('/')} />;
   }
 
+  const abrirOrganizacoes = adminPlataforma ? () => { setPerfilAberto(false); setVerOrganizacoes(true); } : undefined;
+  if (authUser && adminPlataforma && verOrganizacoes) {
+    return (
+      <>
+        <OrganizacoesPlataforma onVoltar={() => setVerOrganizacoes(false)} onSair={() => { setFaltaOrganizacao(false); handleLogout(); }} onToast={showToast} />
+        {toast && <div className="aviso-flutuante">{toast}</div>}
+      </>
+    );
+  }
+
   if (authUser && faltaOrganizacao) {
-    return <EscolhaOrganizacao nome={authUser.name || ''} onSair={() => { setFaltaOrganizacao(false); handleLogout(); }} />;
+    return <EscolhaOrganizacao abrirOrganizacoes={abrirOrganizacoes} nome={authUser.name || ''} onSair={() => { setFaltaOrganizacao(false); handleLogout(); }} />;
   }
 
   if (!authUser) {
@@ -1556,6 +1573,7 @@ export default function App() {
         onAuthenticated={async (u, opts) => {
           const st = await fetch('/api/auth/status').then((r) => r.json()).catch(() => ({}));
           setFaltaOrganizacao(faltaEscolher(st));
+          setAdminPlataforma(Boolean(st.plataforma));
           setAuthInitialized(true);
           pedirBoasVindas(u.name || '');
           setAuthUser(u);
@@ -1611,7 +1629,7 @@ export default function App() {
             })
           }
         />
-        <MeuPerfil aberto={perfilAberto} fechar={() => setPerfilAberto(false)} tema={theme} trocarTema={toggleTheme} sair={handleLogout} onToast={showToast} />
+        <MeuPerfil aberto={perfilAberto} fechar={() => setPerfilAberto(false)} tema={theme} trocarTema={toggleTheme} abrirOrganizacoes={abrirOrganizacoes} sair={handleLogout} onToast={showToast} />
         {toast && <div className="aviso-flutuante">{toast}</div>}
       </>
     );
@@ -4098,6 +4116,7 @@ export default function App() {
         fechar={() => setPerfilAberto(false)}
         tema={theme}
         trocarTema={toggleTheme}
+        abrirOrganizacoes={abrirOrganizacoes}
         abrirConfiguracoes={() => {
           setPerfilAberto(false);
           setSystemSubTab('configuracoes');

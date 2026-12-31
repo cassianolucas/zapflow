@@ -6,6 +6,7 @@ import { db, getSetting, setSetting, uid, comUnidade, inicioDoDiaLocal } from '.
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 import { DATA_DIR } from './pastas.mjs';
+import { USA_POSTGRES } from './banco.mjs';
 import { pastaDoTenant } from './tenancy/arquivos.mjs';
 const KEY_FILE = path.join(DATA_DIR, '.secret.key');
 
@@ -1066,7 +1067,8 @@ export function registerSystemRoutes(app, deps) {
     res.json({
       ok: true,
       config: readSystemConfig(),
-      database: { engine: 'SQLite local', path: 'data/crm.sqlite' },
+      // Detalhe da instalação: só faz sentido no uso local, onde o arquivo é de quem está vendo.
+      database: USA_POSTGRES ? null : { engine: 'SQLite local', path: 'data/crm.sqlite' },
     });
   });
 
@@ -1184,6 +1186,7 @@ export function registerSystemRoutes(app, deps) {
         voz: Boolean(conn.resumo.voz?.ativo),
         checkout: Boolean(conn.resumo.checkout?.ativo),
       },
+      bancoLocal: !USA_POSTGRES,
     });
   });
 

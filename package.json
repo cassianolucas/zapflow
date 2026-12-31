@@ -12,6 +12,7 @@
     "test": "node scripts/run-tests.mjs",
     "redefinir-senha": "node scripts/redefinir-senha.mjs",
     "test:pg": "node scripts/run-tests.mjs --pg",
+    "admin-plataforma": "node scripts/admin-plataforma.mjs",
     "migrar-para-saas": "node scripts/migrar-para-saas.mjs"
   },
   "dependencies": {

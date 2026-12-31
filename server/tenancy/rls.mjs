@@ -34,6 +34,9 @@ export function sqlDeProtecaoDoLogin() {
     proteger('tenants', `(${SISTEMA} OR id = current_setting('app.tenant_id', true))`, 'sistema'),
     proteger('auth_sessions', REGRA.tenant, 'sistema'),
     proteger('auth_audit_log', REGRA.tenant, 'sistema'),
+    // Nem a organização de quem é admin da plataforma enxerga estas duas.
+    proteger('plataforma_admins', SISTEMA, 'sistema'),
+    proteger('plataforma_auditoria', SISTEMA, 'sistema'),
     proteger('auth_users', `(${SISTEMA} OR EXISTS (SELECT 1 FROM public.tenant_users m WHERE m.user_id = auth_users.id AND m.tenant_id = current_setting('app.tenant_id', true)))`, 'sistema'),
   ].join('; ');
 }

@@ -4,15 +4,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { guardarUnidadeDaAba } from './unidade-da-aba';
 
 export type Organizacao = { id: string; nome: string; papel?: string };
-export type Organizacoes = { atual: Organizacao | null; tenants: Organizacao[]; convites: Organizacao[] };
+export type Organizacoes = { atual: Organizacao | null; tenants: Organizacao[]; convites: Organizacao[]; suspensas: string[] };
 
-const VAZIO: Organizacoes = { atual: null, tenants: [], convites: [] };
+const VAZIO: Organizacoes = { atual: null, tenants: [], convites: [], suspensas: [] };
 
 async function pedir(caminho: string, metodo = 'GET', corpo?: unknown): Promise<Organizacoes> {
   const r = await fetch(caminho, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: metodo === 'GET' ? undefined : JSON.stringify(corpo ?? {}) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || 'Não foi possível concluir.');
-  return { atual: j.atual || null, tenants: j.tenants || [], convites: j.convites || [] };
+  return { atual: j.atual || null, tenants: j.tenants || [], convites: j.convites || [], suspensas: j.suspensas || [] };
 }
 
 /** Entrou, mas falta dizer em qual organização (ou ainda não participa de nenhuma). */

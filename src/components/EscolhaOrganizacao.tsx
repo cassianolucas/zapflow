@@ -4,7 +4,7 @@ import { LogoFaluzap } from './MarcaFaluzap';
 import { abrirOrganizacao, responderConvite, useOrganizacoes } from '../lib/organizacoes';
 
 /** Depois do login, para quem participa de mais de uma organização (ou ainda de nenhuma). */
-export function EscolhaOrganizacao({ nome, onSair }: { nome: string; onSair: () => void }) {
+export function EscolhaOrganizacao({ nome, abrirOrganizacoes, onSair }: { nome: string; abrirOrganizacoes?: () => void; onSair: () => void }) {
   const org = useOrganizacoes();
   const [ocupado, setOcupado] = useState('');
   const [erro, setErro] = useState('');
@@ -38,7 +38,7 @@ export function EscolhaOrganizacao({ nome, onSair }: { nome: string; onSair: () 
         <div className="auth-form">
           <div className="auth-head">
             <h1>{org.tenants.length ? 'Em qual organização?' : `Oi, ${nome.split(' ')[0] || 'tudo bem'}`}</h1>
-            <p>{org.tenants.length ? 'Você participa de mais de uma. Dá para trocar depois, no menu.' : org.convites.length ? 'Você recebeu um convite.' : org.carregado ? 'Sua conta ainda não participa de nenhuma organização. Peça um convite para quem administra a sua.' : 'Carregando…'}</p>
+            <p>{org.tenants.length ? 'Você participa de mais de uma. Dá para trocar depois, no menu.' : org.convites.length ? 'Você recebeu um convite.' : org.suspensas.length ? `O acesso de ${org.suspensas.join(', ')} está suspenso. Fale com o suporte.` : org.carregado ? 'Sua conta ainda não participa de nenhuma organização. Peça um convite para quem administra a sua.' : 'Carregando…'}</p>
           </div>
           {erro && <div className="auth-error" role="alert">{erro}</div>}
           <ul className="org-lista">
@@ -67,6 +67,11 @@ export function EscolhaOrganizacao({ nome, onSair }: { nome: string; onSair: () 
               </li>
             ))}
           </ul>
+          {abrirOrganizacoes && (
+            <button type="button" className="btn" onClick={abrirOrganizacoes}>
+              <Building2 size={14} /> Organizações da plataforma
+            </button>
+          )}
           <button type="button" className="btn" onClick={onSair}>
             <LogOut size={14} /> Sair da conta
           </button>

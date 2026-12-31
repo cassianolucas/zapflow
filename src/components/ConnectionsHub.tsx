@@ -285,7 +285,7 @@ export function ConnectionsHub({
 
   // System config state
   const [sysConfig, setSysConfig] = useState<SystemConfig | null>(null);
-  const [dbInfo, setDbInfo] = useState<{ engine: string; path: string }>({ engine: 'SQLite local', path: 'data/crm.sqlite' });
+  const [dbInfo, setDbInfo] = useState<{ engine: string; path: string } | null>(null);
   const [openConfigSection, setOpenConfigSection] = useState<string | null>(null);
   const [cfgDraft, setCfgDraft] = useState<Partial<SystemConfig>>({});
   const [newOpDrawer, setNewOpDrawer] = useState(false);
@@ -1584,13 +1584,15 @@ export function ConnectionsHub({
             )}
           </section>
 
-          <div className="sys-info-row">
-            <span className="sys-icon-chip sm"><Database size={15} /></span>
-            <div>
-              <strong>Banco de dados</strong>
-              <p>{dbInfo.engine} em <code className="mono">{dbInfo.path}</code>.</p>
+          {dbInfo && (
+            <div className="sys-info-row">
+              <span className="sys-icon-chip sm"><Database size={15} /></span>
+              <div>
+                <strong>Banco de dados</strong>
+                <p>{dbInfo.engine} em <code className="mono">{dbInfo.path}</code>.</p>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="sys-team-head">
             <h4 className="sys-label-caps">Quem entra no painel</h4>

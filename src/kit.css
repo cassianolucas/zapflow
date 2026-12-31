@@ -795,7 +795,7 @@ button.gtt-linha:hover .gtt-barra + .gtt-barra { box-shadow: -2px 0 0 var(--k-ca
 .mp-ve > div { display: flex; justify-content: space-between; padding: 9px 12px; border-radius: 10px; background: var(--k-cartao, #fff); font-size: 13px; }
 .mp-ve dt { color: var(--k-sub, #6b717d); }
 .mp-ve dd { margin: 0; font-weight: 600; }
-.mp-pe { display: flex; justify-content: space-between; gap: 10px; padding-top: 4px; }
+.mp-pe { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding-top: 4px; }
 .mp-pe .pg-btn:only-child { margin-left: auto; }
 [data-theme='dark'] .mp { background: #17191e; color: #eceef1; box-shadow: -24px 0 48px rgba(0, 0, 0, 0.5); }
 [data-theme='dark'] .mp-fundo { background: rgba(0, 0, 0, 0.5); }
@@ -1275,7 +1275,7 @@ button.ci-redondo:hover { background: var(--superficie); }
 @media (max-width: 900px) { .mz-palco { grid-template-columns: 1fr; } .mz-cartoes { grid-template-columns: 1fr; } .mz { padding: 18px; } }
 
 /* ─── Desligar pessoa (.dsl) ─────────────────────────────────────────────── */
-.pg-btn.is-perigo { background: var(--erro); border-color: var(--erro); color: #fff; }
+.pg-btn.is-perigo, .pg-btn.is-perigo:hover:not(:disabled), .cp .pg-btn.is-perigo { background: var(--erro); border-color: var(--erro); color: #fff; }
 .pg-btn.is-perigo:disabled { opacity: 0.45; cursor: not-allowed; }
 .dsl { gap: 14px; }
 .dsl-cab { display: grid; gap: 2px; }

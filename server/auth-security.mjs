@@ -12,7 +12,9 @@ import {
   recusarConvite,
   resolverTenant,
   tenantsDaPessoa,
+  tenantsSuspensosDaPessoa,
 } from './tenancy/tenants.mjs';
+import { ehAdminDaPlataforma } from './tenancy/plataforma.mjs';
 import { registrarAuditoria } from './auditoria.mjs';
 
 const SESSION_COOKIE = 'zapflow_sid';
@@ -512,6 +514,24 @@ export function requireAuthMiddleware(req, res, next) {
   });
 }
 
+/**
+ * Porta de /api/plataforma. Fica antes do requireAuthMiddleware: o admin da plataforma pode não ser de
+ * organização nenhuma. Para os outros a rota não existe (404), e ser dono de organização não conta.
+ */
+export function exigirPlataforma(req, res, next) {
+  return apiRateLimiter(req, res, () => {
+    const user = getSessionUser(req);
+    if (!user) return res.status(401).json({ error: 'Autenticação necessária para acessar este recurso.', code: 'AUTH_REQUIRED' });
+    if (!ehAdminDaPlataforma(user.id)) return res.status(404).json({ error: 'Rota de API não encontrada.' });
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      const origin = req.headers.origin;
+      if (origin && !isAllowedOrigin(origin, req)) return res.status(403).json({ error: 'Origem da requisição bloqueada por proteção CSRF.' });
+    }
+    req.authUser = user;
+    return next();
+  });
+}
+
 // --- Register Auth Routes ---
 export function registerAuthRoutes(app) {
   // Estas rotas são registradas antes do requireAuthMiddleware, então
@@ -553,6 +573,7 @@ export function registerAuthRoutes(app) {
       user: user ? { id: user.id, name: user.name, email: user.email, role: user.role, dono: USA_POSTGRES ? organizacoes.atual?.papel === 'admin' : ehDono(user) } : null,
       multiTenant: USA_POSTGRES,
       cadastroAberto: CADASTRO_ABERTO,
+      plataforma: Boolean(user && ehAdminDaPlataforma(user.id)),
       ...(organizacoes || {}),
       security: {
         https: isHttpsRequest(req),
@@ -563,13 +584,14 @@ export function registerAuthRoutes(app) {
 
   // ─── Organizações (tenants) da pessoa logada ──────────────────────────
   function situacaoDosTenants(user) {
-    if (!USA_POSTGRES) return { atual: null, tenants: [], convites: [] };
+    if (!USA_POSTGRES) return { atual: null, tenants: [], convites: [], suspensas: [] };
     const { tenantId } = resolverTenant(user);
     const todos = tenantsDaPessoa(user.id, { convites: true });
     return {
       atual: todos.find((t) => t.id === tenantId) || null,
       tenants: todos.filter((t) => t.situacao === 'ativo'),
       convites: todos.filter((t) => t.situacao === 'convidado').map(({ id, nome }) => ({ id, nome })),
+      suspensas: tenantsSuspensosDaPessoa(user.id),
     };
   }
   const logado = (req, res) => {

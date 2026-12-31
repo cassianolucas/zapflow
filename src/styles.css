@@ -23774,3 +23774,19 @@ button.gst-num:hover { border-color: var(--tinta-3); }
 button.org-item { cursor: pointer; }
 button.org-item:hover, button.org-item:focus-visible { border-color: currentColor; }
 .org-item.is-convite { flex-wrap: wrap; }
+
+/* Organizações (administração da plataforma) */
+.pg-tabela.is-organizacoes .pg-linha { grid-template-columns: minmax(200px, 1fr) 84px 84px 96px 140px 90px 216px; }
+.pg-tabela.is-organizacoes .pg-linha > [data-rotulo] { font-variant-numeric: tabular-nums; }
+.plat-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 220px)); gap: 12px; }
+.plat-historico { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 13.5px; }
+.plat-historico li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; }
+.plat-historico time { color: var(--tinta-3); font-variant-numeric: tabular-nums; }
+.plat-historico small { display: block; color: var(--tinta-3); overflow-wrap: anywhere; }
+@media (max-width: 1080px) {
+  .pg-tabela.is-organizacoes .pg-linha { grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 14px; }
+  .pg-tabela.is-organizacoes .pg-linha.is-cabeca { display: none; }
+  .pg-tabela.is-organizacoes .pg-linha > * { grid-column: 1; grid-row: auto; }
+  .pg-tabela.is-organizacoes .pg-linha > [data-rotulo]::before { content: attr(data-rotulo) ': '; color: var(--tinta-3); }
+  .pg-tabela.is-organizacoes .pg-acoes { justify-content: flex-start; margin-left: -12px; }
+}

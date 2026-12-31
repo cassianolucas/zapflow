@@ -28,8 +28,9 @@ function rotas() {
 }
 
 // ─── 1. Nenhuma rota da API fica sem permissão definida ────────────────
-// Públicas, e a rota que só existe nos testes do WhatsApp de mentira.
-const PUBLICAS = /^\/api\/(auth\/|health$|whatsapp\/webhook$|integrations\/google-calendar\/callback$|_teste\/)/;
+// Públicas, e a rota que só existe nos testes do WhatsApp de mentira. /api/plataforma não depende de cargo:
+// tem porta própria (exigirPlataforma), conferida logo abaixo e em test-tenant-plataforma.
+const PUBLICAS = /^\/api\/(auth\/|plataforma\/|health$|whatsapp\/webhook$|integrations\/google-calendar\/callback$|_teste\/)/;
 const todas = rotas().filter((r) => r.split(' ')[1].startsWith('/api/'));
 const semRegra = todas.filter((r) => {
   const [m, p] = r.split(' ');
@@ -54,6 +55,14 @@ assert.equal(v.quebradoEm, 1);
 // ─── Servidor ───────────────────────────────────────────────────────────
 const { api, stop, novoCliente } = await startTestServer();
 try {
+  for (const r of todas.filter((x) => x.includes(' /api/plataforma/'))) {
+    const [method, p] = r.split(' ');
+    const rota = p.replace(/:[a-zA-Z]+/g, 'x');
+    const body = method === 'GET' ? undefined : {};
+    assert.equal((await api(rota, { method, body })).status, 404, `${r}: nem o dono da rede entra`);
+    assert.equal((await novoCliente()(rota, { method, body })).status, 401, `${r}: sem login`);
+  }
+
   const cargos = (await api('/api/rede/cargos')).json.cargos;
   const cargo = (nome) => cargos.find((c) => c.nome === nome);
   for (const n of ['Gestor de unidade', 'Atendente', 'Vendedor', 'Financeiro']) assert.ok(cargo(n), `modelo "${n}" pronto`);

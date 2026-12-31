@@ -13,5 +13,6 @@ scripts
 !scripts/check-node.cjs
 !scripts/redefinir-senha.mjs
 !scripts/migrar-para-saas.mjs
+!scripts/admin-plataforma.mjs
 *.sqlite
 *.sqlite-*

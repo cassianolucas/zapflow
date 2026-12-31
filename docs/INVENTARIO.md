@@ -8,11 +8,11 @@ Tirado do servidor em execução (rotas registradas no Express e tabelas criadas
 
 **Por organização** (26; levam `tenant_id`): chat_lidos, chat_mensagens, migracao_quarentena, rede_acessos, rede_ajustes, rede_auditoria, rede_avisos_whats, rede_calendario, rede_cargos, rede_catalogo, rede_comissoes, rede_cronometros, rede_empresas, rede_evento_pessoas, rede_eventos, rede_jornadas, rede_links_cliente, rede_migracoes, rede_mural, rede_mural_lidos, rede_padroes, rede_perfis, rede_rateios, rede_unidades, tenant_settings, tenant_users.
 
-**Globais** (4): `tenants`, `auth_users`, `auth_sessions`, `auth_audit_log`. Uma pessoa pode ser de várias organizações, por isso a conta é global; sessão e registro de acesso guardam a organização escolhida. Também têm RLS.
+**Globais** (6): `tenants`, `auth_users`, `auth_sessions`, `auth_audit_log`, `plataforma_admins`, `plataforma_auditoria`. As duas últimas só o módulo da plataforma enxerga. Uma pessoa pode ser de várias organizações, por isso a conta é global; sessão e registro de acesso guardam a organização escolhida. Também têm RLS.
 
 O catálogo de APIs públicas fica em arquivo, é igual para todos e não tem dado de cliente.
 
-## Rotas (506)
+## Rotas (510)
 
 | Grupo | Rotas |
 | --- | --- |
@@ -20,6 +20,7 @@ O catálogo de APIs públicas fica em arquivo, é igual para todos e não tem da
 | `/api/agents` | 3 |
 | `/api/ajustes` | 3 |
 | `/api/auth` | 13 |
+| `/api/plataforma` | 4 |
 | `/api/avisos` | 5 |
 | `/api/backup-unidade` | 4 |
 | `/api/bootstrap` | 1 |
