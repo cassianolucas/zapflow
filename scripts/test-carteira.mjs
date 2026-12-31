@@ -47,6 +47,11 @@ try {
   const racao = (r => r.product || r)(await ok("/api/products", { method: "POST", body: { name: "Ração 15kg", item_type: "physical", price: 200, stock: 50 } }));
   await ok(`/api/catalog/quando-vendido/${racao.id}`, { method: 'PUT', body: { recorrente: true, recorrencia_dias: 30 } });
 
+  // Vencimento no dia 28, para o teste valer em qualquer dia do mês. A venda aceita depois do dia de
+  // vencimento gera a parcela no mesmo mês, já vencida; no padrão (dia 10) ela passaria dos 7 dias de
+  // atraso que põem o cliente em risco, e o "ativo" abaixo só valeria até o dia 17.
+  await ok('/api/ajustes', { method: 'PATCH', body: { 'contrato.dia_vencimento': 28 } });
+
   // ── Lead: sem compra ──
   const cli = await ok('/api/contacts', { method: 'POST', body: { name: 'Ana Prado', phone: '5531955554444' } });
   let cart = await ok(`/api/contacts/${cli.id}/carteira`);
