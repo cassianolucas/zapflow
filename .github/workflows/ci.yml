@@ -41,4 +41,5 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run build # um dos testes confere a tela gerada
       - run: npm run test:pg
